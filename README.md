@@ -188,8 +188,8 @@ is the fastest way to audit the mapping by hand.
 | 440 Hz → a documented, stable mode, shown in the UI | `smoke.spec.ts`, `modes.test.ts` | `(1,7)`, s = 50, detune 0.0 Hz |
 | 200 → 1000 Hz advances monotonically | dense unit sweep (0.25 Hz steps) + 9-point UI sweep | monotone, 61 entries |
 | Seed reproduces the same frame | two page loads, 120 steps, hash compare | identical |
-| 60 fps at 60k particles | in-app EMA over 4 s | 60.0 fps measured |
-| No dropped frames over 10 s | manual run, fps readout | 57–60 fps sustained |
+| 60 fps at 60k particles | in-app EMA, then 601 frames over 10 s | 60.1 fps, p50 16.7 ms |
+| No dropped frames over 10 s | 10 s rAF sample at 60,176 particles | p95 16.8 ms, worst 18.0 ms, none > 25 ms |
 | Works offline after load | request listener for 2 s after load | no external requests |
 | PNG and 5 s WebM exports | download events, file sizes | ~200 kB PNG, ~1 MB WebM |
 | No health claims in copy | body text scan for forbidden words | clean |
