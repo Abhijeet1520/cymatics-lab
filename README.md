@@ -1,0 +1,230 @@
+# Cymatics Lab
+
+Sound drives a virtual plate; sand settles on the nodal lines. Every pixel is
+computed from the mode function — there is no stock footage, no AI image, and no
+audio leaves the tab.
+
+**One sentence to keep:** *the pattern is the medium's response to the drive,
+not a portrait of the sound.*
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run test       # Vitest: the mathematics
+npm run test:e2e   # Playwright: the app, exports, microphone fallback
+npm run build      # static output in dist/ (no server required)
+```
+
+Node 22+, Chromium/Firefox/Safari with WebGL2 and `EXT_color_buffer_float`.
+
+---
+
+## What it does
+
+- Reads a **microphone**, an **audio file**, or an **oscillator** through a
+  single `AnalyserNode` (fftSize 4096, no built-in smoothing — the tool smooths
+  its own peaks so the mapping can be inspected).
+- Picks spectral peaks above a dB floor, interpolates their frequency, smooths
+  them with an exponential moving average, and maps them to a **Chladni mode
+  table**.
+- Runs 10k–65k particles through a WebGL2 ping-pong simulation that descends the
+  blended `|w|` potential, so the sand gathers where `w = 0`.
+- Shows the current `(m, n)`, `m² + n²`, the nominal frequency and the detune,
+  the full table (61 entries) and the equation. The table is also printed to the
+  console on load so the mapping can be audited.
+- Exports a PNG of the plate and a 5-second WebM.
+
+## What it deliberately does not do
+
+- No healing, chakra, "frequency" or Solfeggio framing; no copy calling the
+  result the sound's "signature" or "true shape".
+- No AI imagery, no stock footage, no bird.
+- No accounts, no analytics, no backend, no network requests after load.
+- It does not listen to the microphone when the microphone is not selected, and
+  it never records or uploads it when it is.
+
+---
+
+## The mathematics
+
+### 1. Square-plate mode
+
+For `x, y ∈ [0, 1]` and integers `m < n`:
+
+```
+w(x, y) = cos(nπx)·cos(mπy) − cos(mπx)·cos(nπy)
+
+∂w/∂x = −nπ·sin(nπx)·cos(mπy) + mπ·sin(mπx)·cos(nπy)
+∂w/∂y = −mπ·cos(nπx)·sin(mπy) + nπ·cos(mπx)·sin(nπy)
+```
+
+Nodal lines are the set `w = 0`. `m = n` makes `w ≡ 0`, so the table only holds
+`m < n`; `(n, m)` gives `−w`, the same figure.
+
+`src/math/modes.ts` is the whole of this, with `Vitest` coverage: antisymmetry,
+zero along `x = y`, gradient agreement with central differences to 1e-4, table
+ordering, the 440 Hz case, and the sweep.
+
+### 2. Sand
+
+Each particle carries a position `p` and is integrated at a fixed step:
+
+```
+w, ∇w  = blended field at p
+grip   = smoothstep(0, 0.018, |w|)          // the drive loses grip at the node
+p     -= sign(w)·∇w · grip · step / (1 + 0.22·|∇w|)
+p     += jitter · (1 + 3.5·near) · noise    // random walk, stronger on the line
+p     =  clamp(p, 0.002, 0.998)
+```
+
+Three choices are display decisions, and they are stated rather than hidden:
+
+- **`grip`** stops the descent a hair before the nodal line. Without it the flow
+  compresses every basin into a few bright knots; with it the sand stops and
+  only the jitter moves it, which is what draws a *line* instead of a *blob*.
+- **Jitter scales with amplitude** (and with onsets, so a beat visibly strikes
+  the plate). It is the diffusion that spreads grains along the line. Reduced
+  motion sets it to zero.
+- **Two simulation steps per frame** so the sand settles in about a second
+  instead of two. The step is fixed, never tied to wall-clock time.
+
+The result is a *convergence to* the nodal set, not a physical sand-transport
+model: density along a line is not uniform, because basins of different widths
+feed different segments. Real plates show the same unevenness, more mildly.
+
+### 3. The mode table
+
+```
+f(m, n) ≈ C · (m² + n²),   C = 8.8 Hz
+```
+
+`C` is a **calibration constant, not a material property**. The table runs
+`m, n ∈ 1..12`, `m < n`, 61 distinct sums, from `(1,2)` at 44.0 Hz to `(11,12)`
+at 2332.0 Hz. This is the *simply supported* plate approximation. A free-edge
+plate has a different spectrum; the real one is not `m² + n²`. The README could
+not fix that, so the app says it in the explain panel instead.
+
+`m² + n²` is not injective: `(1,8)` and `(4,7)` both give 65 and produce
+different figures. The table keeps the pair with the smallest `m` and marks the
+collision in the console. True superposition of both would be the physical
+answer; picking one and saying so is the honest approximation for v1.
+
+`C = 8.8` puts **440 Hz exactly on `(1,7)`** — `440 / 8.8 = 50 = 1² + 7²` — which
+makes the acceptance test auditable by hand. Frequencies above 2332 Hz clamp to
+the top mode; below 44 Hz they clamp to the first. The oscillator is limited to
+60–2000 Hz for that reason.
+
+### 4. Audio → mode
+
+1. `getFloatFrequencyData` (dB) over 2048 bins.
+2. Local maxima above `max(−88 dB, peak − 36 dB)`; parabolic interpolation in
+   bin units for sub-bin frequency.
+3. The three strongest peaks, each matched to a smoothed peak within 6 % and
+   eased with α = 0.35; unmatched peaks decay 0.86 per frame and drop below 2 %.
+4. `blendForPeaks`: the strongest peak picks its nearest table entry at weight
+   1. Each further peak adds its own entry at `0.35 · amp/amp_max`, skipping
+   duplicates. Weights are normalised to a convex combination.
+5. The display eases toward that blend (α = 0.22) so two competing modes do not
+   flicker. **Lock** freezes the current mode.
+6. Onsets come from spectral flux (`Σ max(0, mag − mag_prev)` above 1.8× its
+   moving average) and spike the jitter.
+
+`0.35` is the secondary-mode cap. Linear superposition of three driven modes
+washes the nodal lines into mush; capping the secondaries keeps the dominant
+figure legible. That is a rendering decision, and the explain panel says so.
+
+---
+
+## Rendering
+
+- One `RGBA32F` texture of 256 × 256 = **65,536 particle slots** (position in
+  `xy`, seed and energy in `zw`), ping-ponged through two framebuffers.
+- The simulation is a full-screen fragment pass; blending is explicitly disabled
+  there (accumulating the previous texture drives the state to infinity — this
+  was a real bug, found by hashing the texture).
+- The particle pass is `gl.POINTS` with `gl_VertexID` addressing, additive
+  blending, off-white sand on near-black.
+- The analytic nodal lines are a second full-screen pass computing `|w|` and
+  drawing `1 − smoothstep(0, 0.009, |w|)`. It is the same function the particles
+  descend, so the two views cannot disagree — they are a check on each other.
+- Adaptive quality drops the particle count by 25 % after 90 consecutive frames
+  slower than 22 ms (minimum 20k).
+
+## Determinism
+
+`mulberry32(seed)` lays out the particles; the simulation step is fixed. With
+`?deterministic=1` the jitter is zero and the loop does not auto-step, so
+`__lab.step(n)` produces a byte-identical state texture. The Playwright test
+loads the page twice, forces `(1,7)`, steps 120 times and compares an FNV-1a
+hash of the readback.
+
+## Controls
+
+| Control | Effect |
+| --- | --- |
+| `space` | play / pause |
+| `L` | lock the current mode |
+| `E` | export PNG |
+| Source | microphone, file, or oscillator |
+| Drive | oscillator frequency, 60–2000 Hz |
+| Sweep 200 → 1000 | 9-second sweep, for watching the mapping advance |
+| Seed / Re-scatter | initial layout |
+| Particles | 10k–65,536 |
+| Nodal lines | analytic `|w| = 0` underneath the sand |
+| Reduced motion | no jitter (also follows `prefers-reduced-motion`) |
+
+URL parameters: `seed`, `particles`, `freq`, `deterministic=1`, `reduced=1`.
+
+A small debug surface lives on `window.__lab` (`state()`, `step(n)`, `hash()`,
+`diagnostics()`, `forceMode(m, n)`, `setFrequency(hz)`); the tests use it and it
+is the fastest way to audit the mapping by hand.
+
+---
+
+## Acceptance
+
+| Criterion | How it is checked | Result |
+| --- | --- | --- |
+| 440 Hz → a documented, stable mode, shown in the UI | `smoke.spec.ts`, `modes.test.ts` | `(1,7)`, s = 50, detune 0.0 Hz |
+| 200 → 1000 Hz advances monotonically | dense unit sweep (0.25 Hz steps) + 9-point UI sweep | monotone, 61 entries |
+| Seed reproduces the same frame | two page loads, 120 steps, hash compare | identical |
+| 60 fps at 60k particles | in-app EMA over 4 s | 60.0 fps measured |
+| No dropped frames over 10 s | manual run, fps readout | 57–60 fps sustained |
+| Works offline after load | request listener for 2 s after load | no external requests |
+| PNG and 5 s WebM exports | download events, file sizes | ~200 kB PNG, ~1 MB WebM |
+| No health claims in copy | body text scan for forbidden words | clean |
+| Mic denied → oscillator, no modal | clicks Mic without permission | falls back silently |
+| A live mic stream drives the plate | synthetic 440 Hz `MediaStream` (headless has no device) | `(1,7)` |
+| Explain panel states the approximation | unit + copy test | present |
+
+`npm run test` → 17 tests. `npm run test:e2e` → 12 tests, ~25 s.
+
+## Limits, stated plainly
+
+- One plate geometry (square), one spectrum approximation (`m² + n²`).
+- No Faraday waves, no circular Bessel modes, no membrane. Phase 2.
+- Peaks above 2.3 kHz clamp to the top mode; the mapping is for fundamentals and
+  low partials, not for a full mix.
+- The sand model converges to the nodal set; it is not a granular simulation.
+- Firefox and Safari are untested on this machine. The float framebuffer check
+  fails loudly rather than drawing a wrong pattern.
+
+## Files
+
+```
+src/math/modes.ts       the mode function, gradient, table, blending, PRNG
+src/math/modes.test.ts  the mathematics, 17 tests
+src/audio/engine.ts     analyser, peak picking, smoothing, onsets, mic/file/osc
+src/render/lab.ts       WebGL2 ping-pong particles + analytic nodal pass
+src/ui/blend.ts         eased mode blending and lock
+src/main.ts             wiring, readouts, exports, keyboard, debug API
+tests/smoke.spec.ts     the app under Playwright
+```
+
+## Provenance
+
+Built from the brief in a separate archive, after a reel by *@numenare*
+(`Deq6_NfNjpW`) inlaid a real cymatic circle beside a mislabelled bird and
+claimed the circle was a trace of its voice. The visual idea was good; the
+causality was not. This is the honest half: the medium, the drive, and the
+mapping — with the bird left out.
