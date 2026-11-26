@@ -47,6 +47,7 @@ class App {
   private lastUiAt = 0;
   private lastModeIndex = -1;
   private fps = 0;
+  private lastDominantHz = 0;
   private sweepAt: number | null = null;
 
   private readonly modeValue = el<HTMLParagraphElement>("modeValue");
@@ -354,6 +355,7 @@ class App {
         this.lastModeIndex = index;
       }
     }
+    this.lastDominantHz = dominantHz;
     this.dominant.textContent = dominantHz > 0 ? `${dominantHz.toFixed(1)} Hz` : "—";
     this.meterFill.style.width = `${Math.round(level * 100)}%`;
     const lab = this.lab;
@@ -448,6 +450,7 @@ class App {
         locked: this.locked,
         playing: this.playing,
         fps: this.fps,
+        dominantHz: this.lastDominantHz,
         deterministic: lab.deterministic,
         reducedMotion: this.reducedMotion,
       }),

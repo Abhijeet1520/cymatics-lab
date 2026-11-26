@@ -208,3 +208,27 @@ test("captures a live microphone stream and maps it", async ({ page }) => {
   await expect.poll(async () => (await state(page)).mode?.s, { timeout: 10_000 }).toBe(50);
   await expect(page.locator("#stageError")).toBeHidden();
 });
+
+test("the pattern responds to a change in the drive within 100 ms", async ({ page }) => {
+  await page.goto("/");
+  await page.mouse.click(1000, 400);
+  await setFrequency(page, 440);
+  await expect.poll(async () => (await state(page)).mode?.s, { timeout: 10_000 }).toBe(50);
+  const elapsed = await page.evaluate(async () => {
+    const lab = (
+      window as unknown as {
+        __lab: { setFrequency: (n: number) => void; state: () => { mode: { s: number } | null } };
+      }
+    ).__lab;
+    const start = performance.now();
+    lab.setFrequency(900);
+    while (performance.now() - start < 2000) {
+      if (lab.state().mode?.s !== 50) return performance.now() - start;
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    return -1;
+  });
+  console.log(`drive change reached the pattern in ${elapsed.toFixed(0)} ms`);
+  expect(elapsed).toBeGreaterThan(0);
+  expect(elapsed).toBeLessThan(100);
+});

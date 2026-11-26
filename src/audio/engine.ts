@@ -23,7 +23,7 @@ const EMPTY: Spectrum = { peaks: [], dominantHz: 0, level: 0, onset: false };
 const PEAK_FLOOR_DB = -88;
 const PEAK_RANGE_DB = 36;
 const MAX_PEAKS = 3;
-const SMOOTH_ALPHA = 0.35;
+const SMOOTH_ALPHA = 0.6;
 const DECAY = 0.86;
 
 /**
@@ -67,7 +67,7 @@ export class AudioEngine {
   }
 
   get binHz(): number {
-    return this.sampleRate / (this.analyser?.fftSize ?? 4096);
+    return this.sampleRate / (this.analyser?.fftSize ?? 2048);
   }
 
   /** Create or resume the context. Must be called from a user gesture on iOS. */
@@ -75,7 +75,7 @@ export class AudioEngine {
     if (this.ctx === null) {
       const ctx = new AudioContext({ latencyHint: "interactive" });
       const analyser = ctx.createAnalyser();
-      analyser.fftSize = 4096;
+      analyser.fftSize = 2048;
       analyser.smoothingTimeConstant = 0;
       // Keep the analyser pulled by the graph without adding its output to the
       // speakers. The microphone path has no other route to the destination,
@@ -127,7 +127,7 @@ export class AudioEngine {
   setOscillatorHz(hz: number): void {
     this.targetHz = Math.min(3000, Math.max(40, hz));
     if (this.oscillator !== null && this.ctx !== null) {
-      this.oscillator.frequency.setTargetAtTime(this.targetHz, this.ctx.currentTime, 0.02);
+      this.oscillator.frequency.setTargetAtTime(this.targetHz, this.ctx.currentTime, 0.008);
     }
   }
 

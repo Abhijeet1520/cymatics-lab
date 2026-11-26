@@ -13,7 +13,7 @@ export class BlendTracker {
   private current = new Map<number, number>();
   private target: Blend | null = null;
   private lockedIndex: Mode | null = null;
-  private alpha = 0.22;
+  private alpha = 0.4;
 
   setAlpha(alpha: number): void {
     this.alpha = Math.min(1, Math.max(0.01, alpha));

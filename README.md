@@ -22,7 +22,7 @@ Node 22+, Chromium/Firefox/Safari with WebGL2 and `EXT_color_buffer_float`.
 ## What it does
 
 - Reads a **microphone**, an **audio file**, or an **oscillator** through a
-  single `AnalyserNode` (fftSize 4096, no built-in smoothing — the tool smooths
+  single `AnalyserNode` (fftSize 2048, no built-in smoothing — the tool smooths
   its own peaks so the mapping can be inspected).
 - Picks spectral peaks above a dB floor, interpolates their frequency, smooths
   them with an exponential moving average, and maps them to a **Chladni mode
@@ -116,15 +116,15 @@ the top mode; below 44 Hz they clamp to the first. The oscillator is limited to
 
 ### 4. Audio → mode
 
-1. `getFloatFrequencyData` (dB) over 2048 bins.
+1. `getFloatFrequencyData` (dB) over 1024 bins (fftSize 2048, ~21.5 Hz per bin).
 2. Local maxima above `max(−88 dB, peak − 36 dB)`; parabolic interpolation in
    bin units for sub-bin frequency.
 3. The three strongest peaks, each matched to a smoothed peak within 6 % and
-   eased with α = 0.35; unmatched peaks decay 0.86 per frame and drop below 2 %.
+   eased with α = 0.6; unmatched peaks decay 0.86 per frame and drop below 2 %.
 4. `blendForPeaks`: the strongest peak picks its nearest table entry at weight
    1. Each further peak adds its own entry at `0.35 · amp/amp_max`, skipping
    duplicates. Weights are normalised to a convex combination.
-5. The display eases toward that blend (α = 0.22) so two competing modes do not
+5. The display eases toward that blend (α = 0.4) so two competing modes do not
    flicker. **Lock** freezes the current mode.
 6. Onsets come from spectral flux (`Σ max(0, mag − mag_prev)` above 1.8× its
    moving average) and spike the jitter.
@@ -194,10 +194,11 @@ is the fastest way to audit the mapping by hand.
 | PNG and 5 s WebM exports | download events, file sizes | ~200 kB PNG, ~1 MB WebM |
 | No health claims in copy | body text scan for forbidden words | clean |
 | Mic denied → oscillator, no modal | clicks Mic without permission | falls back silently |
+| Drive change reaches the pattern in < 100 ms | 440 → 900 Hz, polled each frame | 72–75 ms (analyser 46 ms window + 2 frames) |
 | A live mic stream drives the plate | synthetic 440 Hz `MediaStream` (headless has no device) | `(1,7)` |
 | Explain panel states the approximation | unit + copy test | present |
 
-`npm run test` → 17 tests. `npm run test:e2e` → 12 tests, ~25 s.
+`npm run test` → 17 tests. `npm run test:e2e` → 13 tests, ~30 s.
 
 ## Limits, stated plainly
 
