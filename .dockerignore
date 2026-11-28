@@ -1,0 +1,11 @@
+node_modules
+dist
+shots
+test-results
+playwright-report
+.git
+.github
+.gitignore
+.gitmessage
+*.log
+bun.lock
