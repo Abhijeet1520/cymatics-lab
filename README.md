@@ -4,6 +4,9 @@ Sound drives a virtual plate; sand settles on the nodal lines. Every pixel is
 computed from the mode function — there is no stock footage, no AI image, and no
 audio leaves the tab.
 
+**Live:** <https://abhijeet1520.github.io/cymatics-lab/> — the same build, no
+backend, no account.
+
 **One sentence to keep:** *the pattern is the medium's response to the drive,
 not a portrait of the sound.*
 
