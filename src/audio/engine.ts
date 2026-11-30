@@ -1,6 +1,7 @@
 import type { Peak } from "../math/modes";
+import { chantById, formantsAt, type ChantId } from "./vowels";
 
-export type SourceKind = "osc" | "file" | "mic";
+export type SourceKind = "osc" | "chant" | "file" | "mic";
 
 export interface Spectrum {
   /** Smoothed spectral peaks, strongest first. */
@@ -51,6 +52,15 @@ export class AudioEngine {
   private micStream: MediaStream | null = null;
   private micNode: MediaStreamAudioSourceNode | null = null;
 
+  private chantId: ChantId = "om";
+  private chantOsc: OscillatorNode | null = null;
+  private chantGain: GainNode | null = null;
+  private chantVoice: GainNode | null = null;
+  private chantFormants: BiquadFilterNode[] = [];
+  private chantLfos: OscillatorNode[] = [];
+  private chantStartedAt = 0;
+  private chantTimer: number | null = null;
+
   private targetHz = 440;
   private running = false;
 
@@ -96,15 +106,42 @@ export class AudioEngine {
   }
 
   async setSource(kind: SourceKind): Promise<void> {
-    if (kind === this.sourceKind && (kind !== "osc" || this.oscillator !== null)) return;
+    const already = kind === this.sourceKind;
+    const live =
+      (kind === "osc" && this.oscillator !== null) ||
+      (kind === "chant" && this.chantOsc !== null) ||
+      (kind === "file" && this.fileNode !== null) ||
+      (kind === "mic" && this.micNode !== null);
+    if (already && live) return;
     await this.unlock();
     this.stopSources();
     this.sourceKind = kind;
     this.smoothed = [];
     if (kind === "osc") this.startOscillator();
+    if (kind === "chant") this.startChant();
     if (kind === "mic") await this.startMic();
     if (kind === "file" && this.fileBuffer !== null) this.startFile();
     this.running = true;
+  }
+
+  /** The chant preset currently selected. */
+  get chant(): ChantId {
+    return this.chantId;
+  }
+
+  /** Diagnostics: the oscillator and filter frequencies actually in the graph. */
+  get chantHz(): number {
+    return this.chantOsc?.frequency.value ?? 0;
+  }
+
+  get formantHz(): number[] {
+    return this.chantFormants.map((filter) => filter.frequency.value);
+  }
+
+  /** Choose a chant. The next scheduled formant step picks it up. */
+  setChant(id: ChantId): void {
+    this.chantId = id;
+    if (this.chantOsc !== null) this.updateFormants();
   }
 
   /** True once a user has chosen an audio file. */
@@ -126,9 +163,10 @@ export class AudioEngine {
 
   setOscillatorHz(hz: number): void {
     this.targetHz = Math.min(3000, Math.max(40, hz));
-    if (this.oscillator !== null && this.ctx !== null) {
-      this.oscillator.frequency.setTargetAtTime(this.targetHz, this.ctx.currentTime, 0.008);
-    }
+    const ctx = this.ctx;
+    if (ctx === null) return;
+    this.oscillator?.frequency.setTargetAtTime(this.targetHz, ctx.currentTime, 0.008);
+    this.chantOsc?.frequency.setTargetAtTime(this.targetHz, ctx.currentTime, 0.03);
   }
 
   get oscillatorHz(): number {
@@ -138,6 +176,7 @@ export class AudioEngine {
   async play(): Promise<void> {
     await this.unlock();
     if (this.sourceKind === "osc" && this.oscillator === null) this.startOscillator();
+    if (this.sourceKind === "chant" && this.chantOsc === null) this.startChant();
     if (this.sourceKind === "file" && this.fileNode === null && this.fileBuffer !== null) {
       this.startFile();
     }
@@ -283,6 +322,86 @@ export class AudioEngine {
     }
   }
 
+  /**
+   * A sawtooth at the fundamental through three formant bandpasses, with a slow
+   * vibrato and a breath envelope. No recording, no sample: the vowel is the
+   * filter, and the movement between vowels is a ramp of filter frequencies.
+   */
+  private startChant(): void {
+    const ctx = this.ctx;
+    const analyser = this.analyser;
+    if (ctx === null || analyser === null) return;
+
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.value = Math.min(400, Math.max(60, this.targetHz));
+
+    // Two gains in series so that no AudioParam carries both automation and a
+    // connected signal: Chrome ignores scheduled ramps on a param that has an
+    // audio-rate input, which left the chant stuck on its starting pitch.
+    const voice = ctx.createGain();
+    voice.gain.value = 1;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.26;
+
+    const formants = [730, 1090, 2440].map((frequency, index) => {
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = frequency;
+      filter.Q.value = [9, 11, 13][index] ?? 10;
+      filter.connect(voice);
+      osc.connect(filter);
+      return filter;
+    });
+
+    voice.connect(gain);
+    gain.connect(analyser);
+    gain.connect(ctx.destination);
+
+    // Vibrato rides `detune` (cents), not `frequency`, so the pitch automation
+    // stays clean.
+    const vibrato = ctx.createOscillator();
+    vibrato.frequency.value = 5.2;
+    const vibratoDepth = ctx.createGain();
+    vibratoDepth.gain.value = 9;
+    vibrato.connect(vibratoDepth);
+    vibratoDepth.connect(osc.detune);
+
+    const breath = ctx.createOscillator();
+    breath.frequency.value = 0.17;
+    const breathDepth = ctx.createGain();
+    breathDepth.gain.value = 0.12;
+    breath.connect(breathDepth);
+    breathDepth.connect(voice.gain);
+
+    osc.start();
+    vibrato.start();
+    breath.start();
+
+    this.chantOsc = osc;
+    this.chantGain = gain;
+    this.chantVoice = voice;
+    this.chantFormants = formants;
+    this.chantLfos = [vibrato, breath];
+    this.chantStartedAt = ctx.currentTime;
+    this.chantTimer = window.setInterval(() => this.updateFormants(), 150);
+    this.updateFormants();
+  }
+
+  private updateFormants(): void {
+    const ctx = this.ctx;
+    if (ctx === null || this.chantFormants.length !== 3) return;
+    const chant = chantById(this.chantId);
+    const phase = (ctx.currentTime - this.chantStartedAt) / chant.cycle;
+    const { f1, f2, f3, amp } = formantsAt(chant, phase);
+    const now = ctx.currentTime;
+    const targets = [f1, f2, f3];
+    this.chantFormants.forEach((filter, index) => {
+      filter.frequency.setTargetAtTime(targets[index] ?? 1000, now, 0.05);
+    });
+    this.chantGain?.gain.setTargetAtTime(0.26 * amp, now, 0.08);
+  }
+
   private startFile(): void {
     const ctx = this.ctx;
     const buffer = this.fileBuffer;
@@ -297,6 +416,23 @@ export class AudioEngine {
   }
 
   private stopSources(): void {
+    if (this.chantTimer !== null) window.clearInterval(this.chantTimer);
+    this.chantTimer = null;
+    this.chantOsc?.stop();
+    this.chantOsc?.disconnect();
+    this.chantGain?.disconnect();
+    this.chantVoice?.disconnect();
+    for (const filter of this.chantFormants) filter.disconnect();
+    for (const lfo of this.chantLfos) {
+      lfo.stop();
+      lfo.disconnect();
+    }
+    this.chantOsc = null;
+    this.chantGain = null;
+    this.chantVoice = null;
+    this.chantFormants = [];
+    this.chantLfos = [];
+
     this.oscillator?.stop();
     this.oscillator?.disconnect();
     this.oscGain?.disconnect();

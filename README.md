@@ -24,9 +24,9 @@ Node 22+, Chromium/Firefox/Safari with WebGL2 and `EXT_color_buffer_float`.
 
 ## What it does
 
-- Reads a **microphone**, an **audio file**, or an **oscillator** through a
-  single `AnalyserNode` (fftSize 2048, no built-in smoothing — the tool smooths
-  its own peaks so the mapping can be inspected).
+- Reads a **microphone**, an **audio file**, an **oscillator**, or a **synthesized
+  chant** through a single `AnalyserNode` (fftSize 2048, no built-in smoothing —
+  the tool smooths its own peaks so the mapping can be inspected).
 - Picks spectral peaks above a dB floor, interpolates their frequency, smooths
   them with an exponential moving average, and maps them to a **Chladni mode
   table**.
@@ -36,6 +36,21 @@ Node 22+, Chromium/Firefox/Safari with WebGL2 and `EXT_color_buffer_float`.
   the full table (61 entries) and the equation. The table is also printed to the
   console on load so the mapping can be audited.
 - Exports a PNG of the plate and a 5-second WebM.
+
+### Chant
+
+Four presets — **Om**, **Ah**, **Oh**, **Mm** — synthesized, not sampled: a
+sawtooth at the chosen pitch through three band-pass filters set to the first
+three formants of a vowel (`src/audio/vowels.ts`). *Om* moves a → u → m over
+4.5 s; the pitch slider sets the fundamental (110 Hz for Om, 98 for Mm). A slow
+vibrato rides `detune` and a breath envelope rides a separate gain, so no
+`AudioParam` carries both automation and a connected signal.
+
+Because a voice is mostly its formants, the strongest spectral peak is a partial
+around 600–900 Hz rather than the fundamental. The plate follows that partial,
+which is why a chant and a 110 Hz sine do not look alike — the sine has no
+formants. Nothing is recorded, and no sample of a person is used; the vowel is an
+approximation from the usual F1/F2/F3 charts, and the explain panel says so.
 
 ## What it deliberately does not do
 
@@ -168,7 +183,7 @@ hash of the readback.
 | `space` | play / pause |
 | `L` | lock the current mode |
 | `E` | export PNG |
-| Source | microphone, file, or oscillator |
+| Source | microphone, file, oscillator, or chant |
 | Drive | oscillator frequency, 60–2000 Hz |
 | Sweep 200 → 1000 | 9-second sweep, for watching the mapping advance |
 | Seed / Re-scatter | initial layout |
@@ -201,12 +216,14 @@ is the fastest way to audit the mapping by hand.
 | A live mic stream drives the plate | synthetic 440 Hz `MediaStream` (headless has no device) | `(1,7)` |
 | Explain panel states the approximation | unit + copy test | present |
 
-`npm run test` → 17 tests. `npm run test:e2e` → 13 tests, ~30 s.
+`npm run test` → 25 tests. `npm run test:e2e` → 14 tests, ~30 s.
 
 ## Limits, stated plainly
 
 - One plate geometry (square), one spectrum approximation (`m² + n²`).
 - No Faraday waves, no circular Bessel modes, no membrane. Phase 2.
+- The chant is a formant approximation, not a voice model: three static-Q
+  band-passes, no consonant noise, no glottal pulse shaping.
 - Peaks above 2.3 kHz clamp to the top mode; the mapping is for fundamentals and
   low partials, not for a full mix.
 - The sand model converges to the nodal set; it is not a granular simulation.
@@ -218,7 +235,8 @@ is the fastest way to audit the mapping by hand.
 ```
 src/math/modes.ts       the mode function, gradient, table, blending, PRNG
 src/math/modes.test.ts  the mathematics, 17 tests
-src/audio/engine.ts     analyser, peak picking, smoothing, onsets, mic/file/osc
+src/audio/engine.ts     analyser, peak picking, smoothing, onsets, mic/file/osc/chant
+src/audio/vowels.ts     chant presets: formant keyframes and interpolation
 src/render/lab.ts       WebGL2 ping-pong particles + analytic nodal pass
 src/ui/blend.ts         eased mode blending and lock
 src/main.ts             wiring, readouts, exports, keyboard, debug API

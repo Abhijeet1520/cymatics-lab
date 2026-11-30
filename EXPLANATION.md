@@ -21,6 +21,19 @@ number is, how far the tone is from the figure's nominal frequency, and the whol
 table is printed in the browser console when the page loads. If the mapping is
 wrong, you can see it is wrong.
 
+## The chant
+
+A recorded voice would need a file, a licence, and a person. This uses none of
+those. Pick *Om* and the tool builds a buzz at 110 Hz and runs it through three
+filters placed where a human mouth puts the first three resonances of a vowel:
+roughly 730, 1090 and 2440 Hz for the open *a*. Over four and a half seconds the
+filters slide to the positions for *u*, then close toward *m*, then start again.
+
+That is why *Om* and a 110 Hz sine look different on the plate. The sine has one
+frequency; the vowel has a shape. The plate answers whichever partial is loudest,
+and for a vowel that is usually somewhere between 600 and 900 Hz — the formant,
+not the note you think you are singing.
+
 ## Three things it is not
 
 **It is not a picture of the sound.** A plate responds to being driven; the

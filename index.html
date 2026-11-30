@@ -23,13 +23,23 @@
         <section class="block">
           <h2>Source</h2>
           <div class="segmented" role="group" aria-label="Audio source">
-            <button type="button" data-source="osc" class="active" aria-pressed="true">Oscillator</button>
+            <button type="button" data-source="osc" class="active" aria-pressed="true">Tone</button>
+            <button type="button" data-source="chant" aria-pressed="false">Chant</button>
             <button type="button" data-source="file" aria-pressed="false">File</button>
             <button type="button" data-source="mic" aria-pressed="false">Mic</button>
           </div>
           <input id="fileInput" class="hidden-input" type="file" accept="audio/*" />
+          <div class="row" id="chantRow" hidden>
+            <label>Chant</label>
+            <div class="chant-keys" role="group" aria-label="Chant preset">
+              <button type="button" data-chant="om" class="active" aria-pressed="true">Om</button>
+              <button type="button" data-chant="ah" aria-pressed="false">Ah</button>
+              <button type="button" data-chant="oh" aria-pressed="false">Oh</button>
+              <button type="button" data-chant="mm" aria-pressed="false">Mm</button>
+            </div>
+          </div>
           <div class="row" id="oscRow">
-            <label for="freq">Drive</label>
+            <label for="freq" id="driveLabel">Drive</label>
             <input id="freq" type="range" min="60" max="2000" step="1" value="440" />
             <output id="freqOut" for="freq">440 Hz</output>
           </div>
@@ -98,9 +108,18 @@
             <p>
               The dominant spectral peak picks its nearest table entry; up to two
               more peaks are blended in, each capped below the dominant one so the
-              figure stays legible. When <code>m² + n²</code> collides — (1, 8) and
-              (4, 7) both give 65 — the entry keeps the smaller index pair and the
-              collision is listed here.
+              figure stays legible. Peaks above the table's top entry (2332 Hz)
+              are dropped, not clamped — a voice's third formant sits up there and
+              would otherwise drag every vowel onto (11, 12). When
+              <code>m² + n²</code> collides — (1, 8) and (4, 7) both give 65 — the
+              entry keeps the smaller index pair and the collision is listed here.
+            </p>
+            <p>
+              <strong>Chant</strong> is synthesized, not sampled: a sawtooth at the
+              pitch you choose, through three band-pass filters set to the first
+              three formants of a vowel. <em>Om</em> moves a → u → m over 4.5
+              seconds. No recording of a person is used, and the vowel is an
+              approximation from the usual formant charts.
             </p>
             <p>
               Nothing is recorded, uploaded or sent anywhere. Microphone audio is

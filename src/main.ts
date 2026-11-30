@@ -1,5 +1,6 @@
 import "./styles.css";
 import { AudioEngine, type SourceKind } from "./audio/engine";
+import { chantById, type ChantId } from "./audio/vowels";
 import { Lab } from "./render/lab";
 import {
   MAX_INDEX,
@@ -68,6 +69,8 @@ class App {
   private readonly reducedBox = el<HTMLInputElement>("reduced");
   private readonly playButton = el<HTMLButtonElement>("play");
   private readonly fileInput = el<HTMLInputElement>("fileInput");
+  private readonly chantRow = el<HTMLDivElement>("chantRow");
+  private readonly driveLabel = el<HTMLLabelElement>("driveLabel");
   private readonly hint = el<HTMLParagraphElement>("sourceHint");
   private readonly exportHint = el<HTMLParagraphElement>("exportHint");
   private readonly tableBody = el<HTMLTableSectionElement>("tableBody");
@@ -166,6 +169,12 @@ class App {
       this.freqOut.value = `${hz} Hz`;
     });
 
+    for (const button of document.querySelectorAll<HTMLButtonElement>("[data-chant]")) {
+      button.addEventListener("click", () => {
+        void this.chooseChant(button.dataset.chant as ChantId);
+      });
+    }
+
     el<HTMLButtonElement>("sweep").addEventListener("click", () => this.startSweep());
     this.playButton.addEventListener("click", () => void this.togglePlay());
     this.fileInput.addEventListener("change", () => {
@@ -231,6 +240,15 @@ class App {
   private async setSource(kind: SourceKind): Promise<void> {
     this.stopSweep();
     await this.audio.setSource(kind);
+    const before = this.audio.oscillatorHz;
+    this.chantRow.hidden = kind !== "chant";
+    this.driveLabel.textContent = kind === "chant" ? "Pitch" : "Drive";
+    this.freq.max = kind === "chant" ? "400" : "2000";
+    this.freq.min = kind === "chant" ? "60" : "60";
+    if (kind === "chant" && before > 400) {
+      this.setFrequency(this.chantById(this.audio.chant).hz);
+    }
+    el<HTMLButtonElement>("sweep").hidden = kind === "chant";
     const buttons = document.querySelectorAll<HTMLButtonElement>("[data-source]");
     for (const button of buttons) {
       const active = button.dataset.source === this.audio.kind;
@@ -242,11 +260,38 @@ class App {
         ? "Live. Analysed in this tab only — nothing is recorded or uploaded."
         : kind === "file"
           ? "Audio stays in this tab. Pick a file to loop it."
-          : "A pure tone is the clearest test of the mapping.";
+          : kind === "chant"
+            ? "Synthesized vowels — a pitch through three formant filters, not a recording."
+            : "A pure tone is the clearest test of the mapping.";
     if (kind === "file" && !this.audio.hasFile) this.fileInput.click();
     this.tracker.reset();
     await this.audio.play();
     this.setPlaying(true);
+  }
+
+  private chantById(id: ChantId): { hz: number; label: string } {
+    return chantById(id);
+  }
+
+  private async chooseChant(id: ChantId): Promise<void> {
+    if (this.audio.kind !== "chant") await this.setSource("chant");
+    this.audio.setChant(id);
+    const preset = this.chantById(id);
+    this.setFrequency(preset.hz);
+    for (const button of document.querySelectorAll<HTMLButtonElement>("[data-chant]")) {
+      const active = button.dataset.chant === id;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
+    this.hint.textContent = `Synthesized ${preset.label} — a sawtooth through three formant filters, not a recording.`;
+    await this.audio.play();
+    this.setPlaying(true);
+  }
+
+  private setFrequency(hz: number): void {
+    this.audio.setOscillatorHz(hz);
+    this.freq.value = String(hz);
+    this.freqOut.value = `${hz} Hz`;
   }
 
   private async loadFile(file: File): Promise<void> {
@@ -313,7 +358,13 @@ class App {
     if (lab === null) return;
 
     const spectrum = this.audio.read();
-    const blend = blendForPeaks(spectrum.peaks, table);
+    // The table stops at its top entry; a peak above it has no mode to land on,
+    // so it is dropped rather than clamped onto (11,12).
+    const topHz = table[table.length - 1]?.hz ?? Number.POSITIVE_INFINITY;
+    const bottomHz = table[0]?.hz ?? 0;
+    const usable = spectrum.peaks.filter((peak) => peak.hz >= bottomHz && peak.hz <= topHz);
+    const blend = blendForPeaks(usable.length > 0 ? usable : spectrum.peaks, table);
+    const mappedHz = usable[0]?.hz ?? spectrum.dominantHz;
     const shown = this.tracker.update(blend, table, this.locked);
     if (shown !== null) {
       this.shown = shown;
@@ -332,7 +383,7 @@ class App {
 
     if (now - this.lastUiAt > 90) {
       this.lastUiAt = now;
-      this.paintUi(spectrum.dominantHz, spectrum.level);
+      this.paintUi(mappedHz, spectrum.level);
     }
   }
 
@@ -441,6 +492,9 @@ class App {
       table: table.map((mode) => ({ ...mode })),
       state: () => ({
         source: this.audio.kind,
+        chant: this.audio.chant,
+        chantHz: this.audio.chantHz,
+        formantHz: this.audio.formantHz,
         mode: this.shown?.dominant ?? null,
         modeIndex: this.shown !== null ? table.indexOf(this.shown.dominant) : -1,
         blend: this.shown?.indices ?? [],
@@ -492,10 +546,9 @@ class App {
       step: (count: number) => lab.stepMany(count),
       setFrequency: (hz: number) => {
         this.stopSweep();
-        this.audio.setOscillatorHz(hz);
-        this.freq.value = String(hz);
-        this.freqOut.value = `${hz} Hz`;
+        this.setFrequency(hz);
       },
+      setChant: (id: ChantId) => this.chooseChant(id),
       setSource: (kind: SourceKind) => this.setSource(kind),
       setParticles: (count: number) => this.setParticleCount(count, true),
       setLocked: (locked: boolean) => this.setLocked(locked),

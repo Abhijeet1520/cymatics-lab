@@ -78,7 +78,7 @@ body {
 
 .segmented {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   border: 1px solid var(--line);
   border-radius: 3px;
   overflow: hidden;
@@ -186,6 +186,32 @@ button:disabled {
 
 .hidden-input {
   display: none;
+}
+
+.chant-keys {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+}
+
+.chant-keys button {
+  flex: 1;
+  padding: 6px 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: #14171a;
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+
+.chant-keys button:hover {
+  color: var(--ink);
+}
+
+.chant-keys button.active {
+  border-color: #3a444b;
+  background: #1d2329;
+  color: var(--sand);
 }
 
 .hint {

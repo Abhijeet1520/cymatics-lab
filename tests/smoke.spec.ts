@@ -8,6 +8,9 @@ type LabState = {
   blend: number[];
   particles: number;
   seed: number;
+  chant: string;
+  chantHz: number;
+  dominantHz: number;
   locked: boolean;
   playing: boolean;
   fps: number;
@@ -231,4 +234,26 @@ test("the pattern responds to a change in the drive within 100 ms", async ({ pag
   console.log(`drive change reached the pattern in ${elapsed.toFixed(0)} ms`);
   expect(elapsed).toBeGreaterThan(0);
   expect(elapsed).toBeLessThan(100);
+});
+
+test("chant presets drive the plate", async ({ page }) => {
+  await page.goto("/");
+  await page.mouse.click(1000, 400);
+  await page.getByRole("button", { name: "Chant" }).click();
+  await expect.poll(async () => (await state(page)).source, { timeout: 10_000 }).toBe("chant");
+  await expect(page.locator("#chantRow")).toBeVisible();
+  await expect.poll(async () => (await state(page)).chant).toBe("om");
+  await expect(page.locator("#freqOut")).toHaveText("110 Hz");
+
+  // A voice is not its fundamental: the formants put the strongest peak above
+  // 110 Hz, so the mode is chosen from a partial, not from the pitch.
+  await expect
+    .poll(async () => (await state(page)).dominantHz, { timeout: 10_000 })
+    .toBeGreaterThan(150);
+  await expect.poll(async () => (await state(page)).chantHz).toBeCloseTo(110, 0);
+
+  await page.getByRole("button", { name: "Mm" }).click();
+  await expect.poll(async () => (await state(page)).chant).toBe("mm");
+  await expect(page.locator("#freqOut")).toHaveText("98 Hz");
+  await expect(page.locator("#stageError")).toBeHidden();
 });
