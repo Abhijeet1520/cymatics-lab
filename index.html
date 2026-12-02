@@ -108,7 +108,9 @@
             <p>
               The dominant spectral peak picks its nearest table entry; up to two
               more peaks are blended in, each capped below the dominant one so the
-              figure stays legible. Peaks above the table's top entry (2332 Hz)
+              figure stays legible. Peaks are found on the spectrum's envelope,
+              not on raw bins, so a voice reports its formants rather than three
+              neighbouring harmonics. Peaks above the table's top entry (2332 Hz)
               are dropped, not clamped — a voice's third formant sits up there and
               would otherwise drag every vowel onto (11, 12). When
               <code>m² + n²</code> collides — (1, 8) and (4, 7) both give 65 — the
@@ -117,9 +119,10 @@
             <p>
               <strong>Chant</strong> is synthesized, not sampled: a sawtooth at the
               pitch you choose, through three band-pass filters set to the first
-              three formants of a vowel. <em>Om</em> moves a → u → m over 4.5
-              seconds. No recording of a person is used, and the vowel is an
-              approximation from the usual formant charts.
+              three formants of a vowel, with two fixed ones above them for
+              presence and a little band-limited breath. <em>Om</em> moves
+              a → u → m over 4.5 seconds. No recording of a person is used, and
+              the vowel is an approximation from the usual formant charts.
             </p>
             <p>
               Nothing is recorded, uploaded or sent anywhere. Microphone audio is

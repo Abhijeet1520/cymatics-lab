@@ -261,10 +261,12 @@ class App {
         : kind === "file"
           ? "Audio stays in this tab. Pick a file to loop it."
           : kind === "chant"
-            ? "Synthesized vowels — a pitch through three formant filters, not a recording."
+            ? "Synthesized vowels — a pulse through five formants, not a recording."
             : "A pure tone is the clearest test of the mapping.";
     if (kind === "file" && !this.audio.hasFile) this.fileInput.click();
     this.tracker.reset();
+    // A vowel moves continuously; the figure should follow it, not snap.
+    this.tracker.setAlpha(kind === "chant" ? 0.18 : 0.4);
     await this.audio.play();
     this.setPlaying(true);
   }
@@ -283,7 +285,7 @@ class App {
       button.classList.toggle("active", active);
       button.setAttribute("aria-pressed", String(active));
     }
-    this.hint.textContent = `Synthesized ${preset.label} — a sawtooth through three formant filters, not a recording.`;
+    this.hint.textContent = `Synthesized ${preset.label} — a pulse through five formants, not a recording.`;
     await this.audio.play();
     this.setPlaying(true);
   }

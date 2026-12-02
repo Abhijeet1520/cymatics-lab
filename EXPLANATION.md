@@ -30,9 +30,11 @@ roughly 730, 1090 and 2440 Hz for the open *a*. Over four and a half seconds the
 filters slide to the positions for *u*, then close toward *m*, then start again.
 
 That is why *Om* and a 110 Hz sine look different on the plate. The sine has one
-frequency; the vowel has a shape. The plate answers whichever partial is loudest,
-and for a vowel that is usually somewhere between 600 and 900 Hz — the formant,
-not the note you think you are singing.
+frequency; the vowel has a shape. The plate answers the strongest *formant* —
+the hump the harmonics sit under — rather than the note you think you are
+singing. The tool finds that hump by smoothing the spectrum before it looks for
+peaks, so three neighbouring harmonics of one formant do not become three
+different notes.
 
 ## Three things it is not
 

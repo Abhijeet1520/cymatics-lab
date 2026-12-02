@@ -40,11 +40,14 @@ Node 22+, Chromium/Firefox/Safari with WebGL2 and `EXT_color_buffer_float`.
 ### Chant
 
 Four presets — **Om**, **Ah**, **Oh**, **Mm** — synthesized, not sampled: a
-sawtooth at the chosen pitch through three band-pass filters set to the first
-three formants of a vowel (`src/audio/vowels.ts`). *Om* moves a → u → m over
-4.5 s; the pitch slider sets the fundamental (110 Hz for Om, 98 for Mm). A slow
-vibrato rides `detune` and a breath envelope rides a separate gain, so no
-`AudioParam` carries both automation and a connected signal.
+glottal-ish pulse at the chosen pitch (harmonics falling as `1/n^1.35`, phase
+alternating) through **five** band-pass formants. The first three move with the
+vowel; the fourth and fifth (3300, 3750 Hz) stay put for presence. Each has its
+own gain, so F1 and F2 lead and F3 cannot dominate the mapping. A band-limited
+breath sits under the voice, a slow vibrato rides `detune`, and the breath
+envelope has its own gain stage — no `AudioParam` carries both automation and a
+connected signal. *Om* moves a → u → m over 4.5 s; the pitch slider sets the
+fundamental (110 Hz for Om, 98 for Mm).
 
 Because a voice is mostly its formants, the strongest spectral peak is a partial
 around 600–900 Hz rather than the fundamental. The plate follows that partial,
@@ -135,8 +138,10 @@ the top mode; below 44 Hz they clamp to the first. The oscillator is limited to
 ### 4. Audio → mode
 
 1. `getFloatFrequencyData` (dB) over 1024 bins (fftSize 2048, ~21.5 Hz per bin).
-2. Local maxima above `max(−88 dB, peak − 36 dB)`; parabolic interpolation in
-   bin units for sub-bin frequency.
+2. The spectrum is smoothed into an envelope (100 Hz window), peaks are found on
+   *that*, and each is snapped to the strongest raw bin inside its hump with a
+   parabolic fit. Without the envelope, a voice reports three neighbouring
+   harmonics of one formant; with it, it reports the formants.
 3. The three strongest peaks, each matched to a smoothed peak within 6 % and
    eased with α = 0.6; unmatched peaks decay 0.86 per frame and drop below 2 %.
 4. `blendForPeaks`: the strongest peak picks its nearest table entry at weight
@@ -216,7 +221,7 @@ is the fastest way to audit the mapping by hand.
 | A live mic stream drives the plate | synthetic 440 Hz `MediaStream` (headless has no device) | `(1,7)` |
 | Explain panel states the approximation | unit + copy test | present |
 
-`npm run test` → 25 tests. `npm run test:e2e` → 14 tests, ~30 s.
+`npm run test` → 31 tests. `npm run test:e2e` → 14 tests, ~30 s.
 
 ## Limits, stated plainly
 
@@ -237,6 +242,7 @@ src/math/modes.ts       the mode function, gradient, table, blending, PRNG
 src/math/modes.test.ts  the mathematics, 17 tests
 src/audio/engine.ts     analyser, peak picking, smoothing, onsets, mic/file/osc/chant
 src/audio/vowels.ts     chant presets: formant keyframes and interpolation
+src/audio/spectrum.ts   envelope peaks: formants, not harmonics
 src/render/lab.ts       WebGL2 ping-pong particles + analytic nodal pass
 src/ui/blend.ts         eased mode blending and lock
 src/main.ts             wiring, readouts, exports, keyboard, debug API

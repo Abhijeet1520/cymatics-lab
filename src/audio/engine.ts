@@ -1,5 +1,6 @@
 import type { Peak } from "../math/modes";
 import { chantById, formantsAt, type ChantId } from "./vowels";
+import { envelopePeaks } from "./spectrum";
 
 export type SourceKind = "osc" | "chant" | "file" | "mic";
 
@@ -21,11 +22,14 @@ interface SmoothedPeak {
 
 const EMPTY: Spectrum = { peaks: [], dominantHz: 0, level: 0, onset: false };
 
-const PEAK_FLOOR_DB = -88;
-const PEAK_RANGE_DB = 36;
 const MAX_PEAKS = 3;
 const SMOOTH_ALPHA = 0.6;
 const DECAY = 0.86;
+
+/** Five formants: the first three move with the vowel, the last two add presence. */
+const FORMANT_HZ = [730, 1090, 2440, 3300, 3750] as const;
+const FORMANT_Q = [5, 9, 12, 15, 18] as const;
+const FORMANT_GAIN = [1, 0.7, 0.45, 0.22, 0.12] as const;
 
 /**
  * Wraps a Web Audio graph: one source at a time into a shared AnalyserNode.
@@ -56,6 +60,7 @@ export class AudioEngine {
   private chantOsc: OscillatorNode | null = null;
   private chantGain: GainNode | null = null;
   private chantVoice: GainNode | null = null;
+  private chantNoise: AudioBufferSourceNode | null = null;
   private chantFormants: BiquadFilterNode[] = [];
   private chantLfos: OscillatorNode[] = [];
   private chantStartedAt = 0;
@@ -199,12 +204,9 @@ export class AudioEngine {
     analyser.getFloatTimeDomainData(this.timeData);
 
     const binHz = this.binHz;
-    let maxDb = -Infinity;
     for (let i = 1; i < this.freqData.length; i++) {
       const db = this.freqData[i] as number;
-      if (db > maxDb) maxDb = db;
-      const mag = db > -200 ? 10 ** (db / 20) : 0;
-      this.magnitudes[i] = mag;
+      this.magnitudes[i] = db > -200 ? 10 ** (db / 20) : 0;
     }
 
     let rms = 0;
@@ -226,33 +228,20 @@ export class AudioEngine {
     this.fluxAverage = this.fluxAverage * 0.92 + flux * 0.08;
     const onset = flux > this.fluxAverage * 1.8 + 1e-5 && level > 0.02;
 
-    const raw = this.pickPeaks(maxDb, binHz);
+    const raw = this.pickPeaks(binHz);
     const peaks = this.smoothPeaks(raw);
     const dominantHz = peaks.length > 0 ? (peaks[0] as Peak).hz : 0;
     return { peaks, dominantHz, level, onset };
   }
 
-  private pickPeaks(maxDb: number, binHz: number): Peak[] {
-    if (!Number.isFinite(maxDb) || maxDb < PEAK_FLOOR_DB) return [];
-    const floor = Math.max(PEAK_FLOOR_DB, maxDb - PEAK_RANGE_DB);
-    const found: Peak[] = [];
-    const data = this.freqData;
-    for (let i = 2; i < data.length - 2; i++) {
-      const db = data[i] as number;
-      if (db < floor) continue;
-      if (db <= (data[i - 1] as number) || db < (data[i + 1] as number)) continue;
-      // Parabolic interpolation in bin units.
-      const left = data[i - 1] as number;
-      const right = data[i + 1] as number;
-      const denom = left - 2 * db + right;
-      const offset = denom === 0 ? 0 : (0.5 * (left - right)) / denom;
-      const hz = (i + Math.max(-0.5, Math.min(0.5, offset))) * binHz;
-      if (hz < 35) continue;
-      const amp = 10 ** (db / 20);
-      found.push({ hz, amp });
-    }
-    found.sort((a, b) => b.amp - a.amp);
-    return found.slice(0, MAX_PEAKS * 2);
+  /**
+   * Peaks of the spectral envelope, so a voice reports its formants instead of
+   * three neighbouring harmonics of the same formant. See `spectrum.ts`.
+   */
+  private pickPeaks(binHz: number): Peak[] {
+    return envelopePeaks(this.magnitudes, binHz, { count: MAX_PEAKS * 2 })
+      .filter((peak) => peak.hz >= 40)
+      .map((peak) => ({ hz: peak.hz, amp: peak.amp }));
   }
 
   private smoothPeaks(raw: readonly Peak[]): Peak[] {
@@ -333,7 +322,15 @@ export class AudioEngine {
     if (ctx === null || analyser === null) return;
 
     const osc = ctx.createOscillator();
-    osc.type = "sawtooth";
+    // A glottal-ish pulse train: harmonics falling as 1/n^1.35, alternating
+    // phase. Warmer than a sawtooth, and closer to a voice than a buzzer.
+    const harmonics = 24;
+    const real = new Float32Array(harmonics + 1);
+    const imag = new Float32Array(harmonics + 1);
+    for (let h = 1; h <= harmonics; h++) {
+      imag[h] = (h % 2 === 0 ? -1 : 1) / Math.pow(h, 1.35);
+    }
+    osc.setPeriodicWave(ctx.createPeriodicWave(real, imag));
     osc.frequency.value = Math.min(400, Math.max(60, this.targetHz));
 
     // Two gains in series so that no AudioParam carries both automation and a
@@ -342,14 +339,17 @@ export class AudioEngine {
     const voice = ctx.createGain();
     voice.gain.value = 1;
     const gain = ctx.createGain();
-    gain.gain.value = 0.26;
+    gain.gain.value = 0.3;
 
-    const formants = [730, 1090, 2440].map((frequency, index) => {
+    const formants = FORMANT_HZ.map((frequency, index) => {
       const filter = ctx.createBiquadFilter();
       filter.type = "bandpass";
       filter.frequency.value = frequency;
-      filter.Q.value = [9, 11, 13][index] ?? 10;
-      filter.connect(voice);
+      filter.Q.value = FORMANT_Q[index] ?? 10;
+      const level = ctx.createGain();
+      level.gain.value = FORMANT_GAIN[index] ?? 0.2;
+      filter.connect(level);
+      level.connect(voice);
       osc.connect(filter);
       return filter;
     });
@@ -374,13 +374,33 @@ export class AudioEngine {
     breath.connect(breathDepth);
     breathDepth.connect(voice.gain);
 
+    // A little air: band-limited noise under the voice, so it is not a pure
+    // electrical buzz.
+    const noiseBuffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 2), ctx.sampleRate);
+    const noiseData = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < noiseData.length; i++) noiseData[i] = Math.random() * 2 - 1;
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuffer;
+    noise.loop = true;
+    const air = ctx.createBiquadFilter();
+    air.type = "bandpass";
+    air.frequency.value = 1600;
+    air.Q.value = 0.7;
+    const airGain = ctx.createGain();
+    airGain.gain.value = 0.035;
+    noise.connect(air);
+    air.connect(airGain);
+    airGain.connect(voice);
+
     osc.start();
     vibrato.start();
     breath.start();
+    noise.start();
 
     this.chantOsc = osc;
     this.chantGain = gain;
     this.chantVoice = voice;
+    this.chantNoise = noise;
     this.chantFormants = formants;
     this.chantLfos = [vibrato, breath];
     this.chantStartedAt = ctx.currentTime;
@@ -390,16 +410,17 @@ export class AudioEngine {
 
   private updateFormants(): void {
     const ctx = this.ctx;
-    if (ctx === null || this.chantFormants.length !== 3) return;
+    if (ctx === null || this.chantFormants.length < 3) return;
     const chant = chantById(this.chantId);
     const phase = (ctx.currentTime - this.chantStartedAt) / chant.cycle;
     const { f1, f2, f3, amp } = formantsAt(chant, phase);
     const now = ctx.currentTime;
     const targets = [f1, f2, f3];
     this.chantFormants.forEach((filter, index) => {
+      if (index >= targets.length) return; // F4 and F5 stay put
       filter.frequency.setTargetAtTime(targets[index] ?? 1000, now, 0.05);
     });
-    this.chantGain?.gain.setTargetAtTime(0.26 * amp, now, 0.08);
+    this.chantGain?.gain.setTargetAtTime(0.3 * amp, now, 0.08);
   }
 
   private startFile(): void {
@@ -422,6 +443,8 @@ export class AudioEngine {
     this.chantOsc?.disconnect();
     this.chantGain?.disconnect();
     this.chantVoice?.disconnect();
+    this.chantNoise?.stop();
+    this.chantNoise?.disconnect();
     for (const filter of this.chantFormants) filter.disconnect();
     for (const lfo of this.chantLfos) {
       lfo.stop();
@@ -430,6 +453,7 @@ export class AudioEngine {
     this.chantOsc = null;
     this.chantGain = null;
     this.chantVoice = null;
+    this.chantNoise = null;
     this.chantFormants = [];
     this.chantLfos = [];
 
