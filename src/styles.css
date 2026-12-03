@@ -386,6 +386,16 @@ kbd {
   font-size: 12px;
 }
 
+.mute {
+  margin-top: 14px;
+}
+
+.mute em {
+  color: var(--faint);
+  font-style: normal;
+  font-size: 11.5px;
+}
+
 /* Readout ----------------------------------------------------------------- */
 
 .readout {

@@ -46,8 +46,9 @@ vowel; the fourth and fifth (3300, 3750 Hz) stay put for presence. Each has its
 own gain, so F1 and F2 lead and F3 cannot dominate the mapping. A band-limited
 breath sits under the voice, a slow vibrato rides `detune`, and the breath
 envelope has its own gain stage — no `AudioParam` carries both automation and a
-connected signal. *Om* moves a → u → m over 4.5 s; the pitch slider sets the
-fundamental.
+connected signal. *Om* moves a → o → m over 5.4 s, with the **o held for the longest part**
+(0.30–0.56 of the cycle, then closing slowly to the nasal); the pitch slider
+sets the fundamental.
 
 **Voice.** Two more controls change *who* is singing, not what:
 
@@ -67,6 +68,16 @@ fundamental.
 The register scales the formants as well as the pitch — that is what makes a
 voice read as low or high, not pitch alone. `Soft` and `Airy` are the calm end:
 quieter, more breath, slower vibrato. Twelve voices, all computed.
+
+**Human drift.** A voice is never still, so the synth is never quite still
+either: each formant wanders by up to 1.8 %, the pitch by up to 0.4 %, the level
+breathes by ±5 %, and the vibrato swells and settles instead of holding a
+constant depth. The vowel shape itself eases with a smoothstep, because a mouth
+does not change shape linearly.
+
+**Silent.** `M` (or the *Silent* checkbox) mutes the output while the analysis
+keeps running — the plate goes on moving with the sound switched off. The
+analyser sits before the output gain, so nothing about the mapping changes.
 
 A recorded voice — or a TTS call — is deliberately not used: `speechSynthesis`
 cannot be routed into an `AnalyserNode`, most voices need a network, and the
@@ -218,6 +229,7 @@ hash of the readback.
 | Seed / Re-scatter | initial layout |
 | Particles | 10k–65,536 |
 | Nodal lines | analytic `|w| = 0` underneath the sand |
+| `M` | silent — the plate keeps moving |
 | Reduced motion | no jitter (also follows `prefers-reduced-motion`) |
 
 URL parameters: `seed`, `particles`, `freq`, `deterministic=1`, `reduced=1`.
@@ -245,7 +257,7 @@ is the fastest way to audit the mapping by hand.
 | A live mic stream drives the plate | synthetic 440 Hz `MediaStream` (headless has no device) | `(1,7)` |
 | Explain panel states the approximation | unit + copy test | present |
 
-`npm run test` → 38 tests. `npm run test:e2e` → 15 tests, ~40 s.
+`npm run test` → 39 tests. `npm run test:e2e` → 16 tests, ~45 s.
 
 ## Limits, stated plainly
 

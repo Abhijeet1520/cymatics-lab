@@ -23,6 +23,15 @@ wrong, you can see it is wrong.
 
 ## The chant
 
+*Om* takes five and a half seconds, and the **o** is the longest part of it: the
+mouth opens on the a, settles into the o and holds there before closing to the
+m. A voice also never sits perfectly still — the resonances drift by a fraction,
+the pitch wavers by a few cents, the loudness breathes — so the synth drifts
+too, a little, on purpose.
+
+You can switch the sound off with **Silent** (or `M`) and watch the plate keep
+moving: the analysis happens before the mute, so only the speakers notice.
+
 A recorded voice would need a file, a licence, and a person. This uses none of
 those. Pick *Om* and the tool builds a buzz at 110 Hz and runs it through three
 filters placed where a human mouth puts the first three resonances of a vowel:

@@ -37,13 +37,15 @@ export const CHANTS: readonly Chant[] = [
     id: "om",
     label: "Om",
     hz: 110,
-    // a → u → m, then a breath before the next a.
-    cycle: 4.5,
+    // a → o (held) → m, then a breath before the next a. The o is the longest
+    // part of the word, so it gets the largest share of the cycle.
+    cycle: 5.4,
     keyframes: [
       { at: 0.0, f1: 730, f2: 1090, f3: 2440, amp: 1.0 },
-      { at: 0.45, f1: 300, f2: 870, f3: 2240, amp: 0.85 },
-      { at: 0.62, f1: 250, f2: 950, f3: 2150, amp: 0.55 },
-      { at: 0.82, f1: 240, f2: 950, f3: 2150, amp: 0.45 },
+      { at: 0.3, f1: 340, f2: 900, f3: 2260, amp: 0.92 },
+      { at: 0.56, f1: 300, f2: 870, f3: 2240, amp: 0.88 },
+      { at: 0.74, f1: 250, f2: 950, f3: 2150, amp: 0.55 },
+      { at: 0.88, f1: 240, f2: 950, f3: 2150, amp: 0.25 },
     ],
   },
   {
@@ -115,7 +117,10 @@ export function formantsAt(chant: Chant, phase: number): Formants {
   }
 
   const t = span === 0 ? 0 : ((wrapped - from.at + 1) % 1) / span;
-  const mix = (a: number, b: number): number => a + (b - a) * Math.max(0, Math.min(1, t));
+  // Smoothstep: a mouth does not change shape linearly.
+  const eased = Math.max(0, Math.min(1, t));
+  const mix = (a: number, b: number): number =>
+    a + (b - a) * (eased * eased * (3 - 2 * eased));
   return {
     f1: mix(from.f1, to.f1),
     f2: mix(from.f2, to.f2),

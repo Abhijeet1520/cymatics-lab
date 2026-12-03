@@ -42,6 +42,8 @@ const FORMANT_GAIN = [1, 0.7, 0.45, 0.22, 0.12] as const;
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
+  private outputGain: GainNode | null = null;
+  private muted = false;
   private freqData = new Float32Array(0);
   private timeData = new Float32Array(0);
   private magnitudes = new Float32Array(0);
@@ -71,9 +73,13 @@ export class AudioEngine {
   private chantFormants: BiquadFilterNode[] = [];
   private chantLfos: OscillatorNode[] = [];
   private chantStartedAt = 0;
+  private drift = [0, 0, 0];
+  private shimmer = 0;
+  private pitchDrift = 0;
   private chantTimer: number | null = null;
 
   private targetHz = 440;
+  private baseHz = 440;
   private running = false;
 
   get kind(): SourceKind {
@@ -106,6 +112,12 @@ export class AudioEngine {
       sink.gain.value = 0;
       analyser.connect(sink);
       sink.connect(ctx.destination);
+      // Everything audible goes through one gain, so "silent" can leave the
+      // analyser running: the plate keeps moving with the sound switched off.
+      const output = ctx.createGain();
+      output.gain.value = this.muted ? 0 : 1;
+      output.connect(ctx.destination);
+      this.outputGain = output;
       this.ctx = ctx;
       this.analyser = analyser;
       this.freqData = new Float32Array(analyser.frequencyBinCount);
@@ -148,6 +160,18 @@ export class AudioEngine {
 
   get tone(): ToneId {
     return this.toneId;
+  }
+
+  get isMuted(): boolean {
+    return this.muted;
+  }
+
+  /** Silence the output without stopping the analysis. */
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    const ctx = this.ctx;
+    if (ctx === null || this.outputGain === null) return;
+    this.outputGain.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.02);
   }
 
   /** Choose a voice. Applies live when the chant is playing. */
@@ -202,6 +226,7 @@ export class AudioEngine {
     this.targetHz = Math.min(3000, Math.max(40, hz));
     const ctx = this.ctx;
     if (ctx === null) return;
+    this.baseHz = this.targetHz;
     this.oscillator?.frequency.setTargetAtTime(this.targetHz, ctx.currentTime, 0.008);
     this.chantOsc?.frequency.setTargetAtTime(this.targetHz, ctx.currentTime, 0.03);
   }
@@ -310,7 +335,7 @@ export class AudioEngine {
     gain.gain.value = 0.18;
     osc.connect(gain);
     gain.connect(this.analyser as AnalyserNode);
-    gain.connect(ctx.destination);
+    gain.connect(this.outputGain ?? ctx.destination);
     osc.start();
     this.oscillator = osc;
     this.oscGain = gain;
@@ -393,7 +418,7 @@ export class AudioEngine {
     voice.connect(tone);
     tone.connect(gain);
     gain.connect(analyser);
-    gain.connect(ctx.destination);
+    gain.connect(this.outputGain ?? ctx.destination);
 
     // Vibrato rides `detune` (cents), not `frequency`, so the pitch automation
     // stays clean.
@@ -444,6 +469,7 @@ export class AudioEngine {
     this.chantFormants = formants;
     this.chantLfos = [vibrato, breath];
     this.chantStartedAt = ctx.currentTime;
+    this.baseHz = osc.frequency.value;
     this.chantTimer = window.setInterval(() => this.updateFormants(), 150);
     this.updateFormants();
   }
@@ -456,12 +482,29 @@ export class AudioEngine {
     const { f1, f2, f3, amp } = formantsAt(chant, phase);
     const now = ctx.currentTime;
     const scale = this.voice.formantScale;
+
+    // Human drift. A voice is never still: each formant wanders by about a
+    // percent, the pitch by a few cents, and the level breathes. The steps are
+    // small and slow enough to read as a person, not as a broken oscillator.
+    for (let i = 0; i < this.drift.length; i++) {
+      this.drift[i] = Math.max(-0.018, Math.min(0.018, (this.drift[i] ?? 0) + (Math.random() - 0.5) * 0.008));
+    }
+    this.shimmer = Math.max(-0.05, Math.min(0.05, this.shimmer + (Math.random() - 0.5) * 0.02));
+    this.pitchDrift = Math.max(-0.004, Math.min(0.004, this.pitchDrift + (Math.random() - 0.5) * 0.0022));
+
     const targets = [f1 * scale, f2 * scale, f3 * scale];
     this.chantFormants.forEach((filter, index) => {
       if (index >= targets.length) return; // F4 and F5 stay put
-      filter.frequency.setTargetAtTime(targets[index] ?? 1000, now, 0.05);
+      const value = (targets[index] ?? 1000) * (1 + (this.drift[index] ?? 0));
+      filter.frequency.setTargetAtTime(value, now, 0.08);
     });
-    this.chantGain?.gain.setTargetAtTime(this.voice.gain * amp, now, 0.08);
+
+    this.chantOsc?.frequency.setTargetAtTime(this.baseHz * (1 + this.pitchDrift), now, 0.16);
+    this.chantGain?.gain.setTargetAtTime(this.voice.gain * amp * (1 + this.shimmer), now, 0.09);
+
+    // The vibrato is not a constant either: it swells and settles.
+    const swell = 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(now * 0.55));
+    this.chantVibrato?.gain.setTargetAtTime(this.voice.vibratoCents * swell, now, 0.3);
   }
 
   private startFile(): void {
@@ -472,7 +515,7 @@ export class AudioEngine {
     node.buffer = buffer;
     node.loop = true;
     node.connect(this.analyser as AnalyserNode);
-    node.connect(ctx.destination);
+    node.connect(this.outputGain ?? ctx.destination);
     node.start();
     this.fileNode = node;
   }

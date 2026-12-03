@@ -13,6 +13,7 @@ type LabState = {
   register: string;
   tone: string;
   dominantHz: number;
+  muted: boolean;
   locked: boolean;
   playing: boolean;
   fps: number;
@@ -296,4 +297,23 @@ test("voice registers and tones change the chant", async ({ page }) => {
     "aria-pressed",
     "false",
   );
+});
+
+test("silent keeps the plate moving", async ({ page }) => {
+  await page.goto("/");
+  await page.mouse.click(1000, 400);
+  await setFrequency(page, 440);
+  await expect.poll(async () => (await state(page)).mode?.s, { timeout: 10_000 }).toBe(50);
+
+  await page.getByLabel(/Silent/).check();
+  await expect.poll(async () => (await state(page)).muted).toBe(true);
+
+  // The analysis must keep running while the output is muted: a new drive
+  // still moves the pattern.
+  await setFrequency(page, 900);
+  await expect.poll(async () => (await state(page)).mode?.s, { timeout: 10_000 }).toBe(101);
+  expect((await state(page)).fps).toBeGreaterThan(20);
+
+  await page.getByLabel(/Silent/).uncheck();
+  await expect.poll(async () => (await state(page)).muted).toBe(false);
 });

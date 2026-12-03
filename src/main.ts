@@ -68,6 +68,7 @@ class App {
   private readonly lockBox = el<HTMLInputElement>("lock");
   private readonly linesBox = el<HTMLInputElement>("lines");
   private readonly reducedBox = el<HTMLInputElement>("reduced");
+  private readonly muteBox = el<HTMLInputElement>("mute");
   private readonly playButton = el<HTMLButtonElement>("play");
   private readonly fileInput = el<HTMLInputElement>("fileInput");
   private readonly chantRow = el<HTMLDivElement>("chantRow");
@@ -131,6 +132,7 @@ class App {
     if (slot !== null) new ResizeObserver(() => this.fitCanvas()).observe(slot);
 
     this.audio.setVoice(this.registerId, this.toneId);
+    this.audio.setMuted(this.muteBox.checked);
     this.installDebugApi();
     requestAnimationFrame((t) => this.tick(t));
     requestAnimationFrame(() => document.getElementById("app")?.classList.add("ready"));
@@ -219,6 +221,10 @@ class App {
       if (this.lab !== null) this.lab.showNodalLines = this.linesBox.checked;
     });
 
+    this.muteBox.addEventListener("change", () => {
+      this.audio.setMuted(this.muteBox.checked);
+    });
+
     this.reducedBox.addEventListener("change", () => {
       this.reducedMotion = this.reducedBox.checked;
       if (this.lab !== null) this.lab.jitter = this.reducedMotion ? 0 : 0.0006;
@@ -236,6 +242,9 @@ class App {
         void this.togglePlay();
       } else if (event.key.toLowerCase() === "l") {
         this.setLocked(!this.locked);
+      } else if (event.key.toLowerCase() === "m") {
+        this.muteBox.checked = !this.muteBox.checked;
+        this.audio.setMuted(this.muteBox.checked);
       } else if (event.key.toLowerCase() === "e") {
         event.preventDefault();
         void this.exportPng();
@@ -551,6 +560,7 @@ class App {
         dominantHz: this.lastDominantHz,
         deterministic: lab.deterministic,
         reducedMotion: this.reducedMotion,
+        muted: this.audio.isMuted,
       }),
       hash: () => lab.hash(),
       diagnostics: () => {

@@ -42,11 +42,21 @@ describe("formantsAt", () => {
 
   it("moves Om through u toward the nasal m", () => {
     const middle = formantsAt(om, 0.5);
-    expect(middle.f1).toBeLessThan(330);
-    expect(middle.f1).toBeGreaterThan(240);
-    const closed = formantsAt(om, 0.7);
-    expect(closed.f1).toBeLessThan(260);
-    expect(closed.amp).toBeLessThan(0.8);
+    expect(middle.f1).toBeLessThan(350);
+    expect(middle.f1).toBeGreaterThan(260);
+    const closed = formantsAt(om, 0.8);
+    expect(closed.f1).toBeLessThan(270);
+    expect(closed.amp).toBeLessThan(0.75);
+  });
+
+  it("holds the o for most of the word", () => {
+    // The u section runs from 0.3 to 0.74: at both ends of that plateau the
+    // mouth is already on the o, and only the tail closes to m.
+    expect(formantsAt(om, 0.32).f1).toBeLessThan(360);
+    expect(formantsAt(om, 0.45).f1).toBeLessThan(330);
+    expect(formantsAt(om, 0.6).f1).toBeLessThan(330);
+    expect(formantsAt(om, 0.72).f1).toBeLessThan(330);
+    expect(formantsAt(om, 0.72).f1).toBeGreaterThan(220);
   });
 
   it("wraps without a jump", () => {
