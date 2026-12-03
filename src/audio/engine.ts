@@ -1,6 +1,7 @@
 import type { Peak } from "../math/modes";
 import { chantById, formantsAt, type ChantId } from "./vowels";
 import { envelopePeaks } from "./spectrum";
+import { voiceFor, type RegisterId, type ToneId, type Voice } from "./voices";
 
 export type SourceKind = "osc" | "chant" | "file" | "mic";
 
@@ -57,10 +58,16 @@ export class AudioEngine {
   private micNode: MediaStreamAudioSourceNode | null = null;
 
   private chantId: ChantId = "om";
+  private registerId: RegisterId = "mid";
+  private toneId: ToneId = "warm";
+  private voice: Voice = voiceFor("mid", "warm");
   private chantOsc: OscillatorNode | null = null;
   private chantGain: GainNode | null = null;
   private chantVoice: GainNode | null = null;
   private chantNoise: AudioBufferSourceNode | null = null;
+  private chantTone: BiquadFilterNode | null = null;
+  private chantVibrato: GainNode | null = null;
+  private chantAir: GainNode | null = null;
   private chantFormants: BiquadFilterNode[] = [];
   private chantLfos: OscillatorNode[] = [];
   private chantStartedAt = 0;
@@ -132,6 +139,31 @@ export class AudioEngine {
   /** The chant preset currently selected. */
   get chant(): ChantId {
     return this.chantId;
+  }
+
+  /** The register and tone currently selected. */
+  get register(): RegisterId {
+    return this.registerId;
+  }
+
+  get tone(): ToneId {
+    return this.toneId;
+  }
+
+  /** Choose a voice. Applies live when the chant is playing. */
+  setVoice(register: RegisterId, tone: ToneId): void {
+    this.registerId = register;
+    this.toneId = tone;
+    this.voice = voiceFor(register, tone);
+    const ctx = this.ctx;
+    if (ctx === null || this.chantOsc === null) return;
+    const now = ctx.currentTime;
+    this.chantGain?.gain.setTargetAtTime(this.voice.gain, now, 0.06);
+    this.chantAir?.gain.setTargetAtTime(this.voice.breath, now, 0.2);
+    this.chantLfos[0]?.frequency.setTargetAtTime(this.voice.vibratoHz, now, 0.2);
+    this.chantVibrato?.gain.setTargetAtTime(this.voice.vibratoCents, now, 0.2);
+    this.chantTone?.gain.setTargetAtTime(this.voice.tilt, now, 0.2);
+    this.updateFormants();
   }
 
   /** Diagnostics: the oscillator and filter frequencies actually in the graph. */
@@ -331,7 +363,7 @@ export class AudioEngine {
       imag[h] = (h % 2 === 0 ? -1 : 1) / Math.pow(h, 1.35);
     }
     osc.setPeriodicWave(ctx.createPeriodicWave(real, imag));
-    osc.frequency.value = Math.min(400, Math.max(60, this.targetHz));
+    osc.frequency.value = Math.min(400, Math.max(60, this.targetHz || this.voice.hz));
 
     // Two gains in series so that no AudioParam carries both automation and a
     // connected signal: Chrome ignores scheduled ramps on a param that has an
@@ -339,7 +371,7 @@ export class AudioEngine {
     const voice = ctx.createGain();
     voice.gain.value = 1;
     const gain = ctx.createGain();
-    gain.gain.value = 0.3;
+    gain.gain.value = this.voice.gain;
 
     const formants = FORMANT_HZ.map((frequency, index) => {
       const filter = ctx.createBiquadFilter();
@@ -354,16 +386,21 @@ export class AudioEngine {
       return filter;
     });
 
-    voice.connect(gain);
+    const tone = ctx.createBiquadFilter();
+    tone.type = "highshelf";
+    tone.frequency.value = 2800;
+    tone.gain.value = this.voice.tilt;
+    voice.connect(tone);
+    tone.connect(gain);
     gain.connect(analyser);
     gain.connect(ctx.destination);
 
     // Vibrato rides `detune` (cents), not `frequency`, so the pitch automation
     // stays clean.
     const vibrato = ctx.createOscillator();
-    vibrato.frequency.value = 5.2;
+    vibrato.frequency.value = this.voice.vibratoHz;
     const vibratoDepth = ctx.createGain();
-    vibratoDepth.gain.value = 9;
+    vibratoDepth.gain.value = this.voice.vibratoCents;
     vibrato.connect(vibratoDepth);
     vibratoDepth.connect(osc.detune);
 
@@ -387,7 +424,7 @@ export class AudioEngine {
     air.frequency.value = 1600;
     air.Q.value = 0.7;
     const airGain = ctx.createGain();
-    airGain.gain.value = 0.035;
+    airGain.gain.value = this.voice.breath;
     noise.connect(air);
     air.connect(airGain);
     airGain.connect(voice);
@@ -401,6 +438,9 @@ export class AudioEngine {
     this.chantGain = gain;
     this.chantVoice = voice;
     this.chantNoise = noise;
+    this.chantTone = tone;
+    this.chantVibrato = vibratoDepth;
+    this.chantAir = airGain;
     this.chantFormants = formants;
     this.chantLfos = [vibrato, breath];
     this.chantStartedAt = ctx.currentTime;
@@ -415,12 +455,13 @@ export class AudioEngine {
     const phase = (ctx.currentTime - this.chantStartedAt) / chant.cycle;
     const { f1, f2, f3, amp } = formantsAt(chant, phase);
     const now = ctx.currentTime;
-    const targets = [f1, f2, f3];
+    const scale = this.voice.formantScale;
+    const targets = [f1 * scale, f2 * scale, f3 * scale];
     this.chantFormants.forEach((filter, index) => {
       if (index >= targets.length) return; // F4 and F5 stay put
       filter.frequency.setTargetAtTime(targets[index] ?? 1000, now, 0.05);
     });
-    this.chantGain?.gain.setTargetAtTime(0.3 * amp, now, 0.08);
+    this.chantGain?.gain.setTargetAtTime(this.voice.gain * amp, now, 0.08);
   }
 
   private startFile(): void {
@@ -445,6 +486,7 @@ export class AudioEngine {
     this.chantVoice?.disconnect();
     this.chantNoise?.stop();
     this.chantNoise?.disconnect();
+    this.chantTone?.disconnect();
     for (const filter of this.chantFormants) filter.disconnect();
     for (const lfo of this.chantLfos) {
       lfo.stop();
@@ -454,6 +496,9 @@ export class AudioEngine {
     this.chantGain = null;
     this.chantVoice = null;
     this.chantNoise = null;
+    this.chantTone = null;
+    this.chantVibrato = null;
+    this.chantAir = null;
     this.chantFormants = [];
     this.chantLfos = [];
 

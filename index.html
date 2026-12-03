@@ -7,163 +7,206 @@
     <title>Cymatics Lab — Chladni plate</title>
     <meta
       name="description"
-      content="Sound drives a virtual plate; sand settles on the nodal lines. The mapping is computed and shown."
+      content="Sound drives a square plate; sand settles on the nodal lines. The mapping is computed and shown."
     />
   </head>
   <body>
-    <header class="masthead">
-      <h1>Cymatics Lab</h1>
-      <p class="tagline">
-        Square-plate Chladni modes, driven by live audio. Every pixel is computed.
-      </p>
-    </header>
+    <div class="app" id="app">
+      <header class="masthead">
+        <h1>Cymatics Lab</h1>
+        <p>Sound drives a square plate. Sand settles on the nodal lines.</p>
+      </header>
 
-    <main class="layout">
-      <aside class="panel" aria-label="Controls">
-        <section class="block">
-          <h2>Source</h2>
-          <div class="segmented" role="group" aria-label="Audio source">
-            <button type="button" data-source="osc" class="active" aria-pressed="true">Tone</button>
-            <button type="button" data-source="chant" aria-pressed="false">Chant</button>
-            <button type="button" data-source="file" aria-pressed="false">File</button>
-            <button type="button" data-source="mic" aria-pressed="false">Mic</button>
-          </div>
-          <input id="fileInput" class="hidden-input" type="file" accept="audio/*" />
-          <div class="row" id="chantRow" hidden>
-            <label>Chant</label>
-            <div class="chant-keys" role="group" aria-label="Chant preset">
-              <button type="button" data-chant="om" class="active" aria-pressed="true">Om</button>
-              <button type="button" data-chant="ah" aria-pressed="false">Ah</button>
-              <button type="button" data-chant="oh" aria-pressed="false">Oh</button>
-              <button type="button" data-chant="mm" aria-pressed="false">Mm</button>
+      <main class="shell">
+        <aside class="rail" aria-label="Controls">
+          <section class="group">
+            <div class="group-head">
+              <h2>Source</h2>
+              <span class="tag" id="sourceTag">Tone</span>
+            </div>
+            <div class="seg" role="group" aria-label="Audio source">
+              <button type="button" data-source="osc" class="on" aria-pressed="true">Tone</button>
+              <button type="button" data-source="chant" aria-pressed="false">Chant</button>
+              <button type="button" data-source="file" aria-pressed="false">File</button>
+              <button type="button" data-source="mic" aria-pressed="false">Mic</button>
+            </div>
+
+            <div class="chant" id="chantRow" hidden>
+              <div class="field">
+                <span class="field-label">Chant</span>
+                <div class="seg seg-sm" role="group" aria-label="Chant">
+                  <button type="button" data-chant="om" class="on" aria-pressed="true">Om</button>
+                  <button type="button" data-chant="ah" aria-pressed="false">Ah</button>
+                  <button type="button" data-chant="oh" aria-pressed="false">Oh</button>
+                  <button type="button" data-chant="mm" aria-pressed="false">Mm</button>
+                </div>
+              </div>
+              <div class="field">
+                <span class="field-label">Register</span>
+                <div class="seg seg-sm" role="group" aria-label="Voice register">
+                  <button type="button" data-register="low" aria-pressed="false">Low</button>
+                  <button type="button" data-register="mid" class="on" aria-pressed="true">Mid</button>
+                  <button type="button" data-register="high" aria-pressed="false">High</button>
+                </div>
+              </div>
+              <div class="field">
+                <span class="field-label">Tone</span>
+                <div class="seg seg-sm" role="group" aria-label="Voice tone">
+                  <button type="button" data-tone="warm" class="on" aria-pressed="true">Warm</button>
+                  <button type="button" data-tone="soft" aria-pressed="false">Soft</button>
+                  <button type="button" data-tone="airy" aria-pressed="false">Airy</button>
+                  <button type="button" data-tone="bright" aria-pressed="false">Bright</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="field field-slider">
+              <label for="freq" id="driveLabel">Drive</label>
+              <input id="freq" type="range" min="60" max="2000" step="1" value="440" />
+              <output id="freqOut" for="freq">440 Hz</output>
+            </div>
+
+            <div class="row">
+              <button type="button" id="sweep" class="btn">Sweep 200 → 1000</button>
+              <button type="button" id="play" class="btn btn-primary">Pause</button>
+            </div>
+
+            <p class="note" id="sourceHint">A pure tone is the clearest test of the mapping.</p>
+            <input id="fileInput" type="file" accept="audio/*" hidden />
+          </section>
+
+          <section class="group">
+            <div class="group-head">
+              <h2>Current mode</h2>
+              <span class="tag" id="modeChip">s = 50</span>
+            </div>
+            <p class="readout" id="modeValue">(1, 7)</p>
+            <p class="readout-sub" id="modeMeta">440.0 Hz nominal</p>
+            <div class="meter" aria-hidden="true"><span id="meterFill"></span></div>
+            <p class="readout-line">Dominant <span id="dominant">—</span></p>
+          </section>
+
+          <section class="group">
+            <div class="group-head">
+              <h2>Plate</h2>
+            </div>
+            <div class="field field-inline">
+              <label for="seed">Seed</label>
+              <div class="inline-end">
+                <input id="seed" type="number" min="0" max="999999" step="1" value="42" />
+                <button type="button" id="reseed" class="btn btn-quiet">Scatter</button>
+              </div>
+            </div>
+            <div class="field field-slider">
+              <label for="particles">Particles</label>
+              <input id="particles" type="range" min="10000" max="65536" step="1024" value="60000" />
+              <output id="particlesOut" for="particles">60,000</output>
+            </div>
+            <div class="toggles">
+              <label class="check">
+                <input id="lock" type="checkbox" />
+                <span>Lock pattern</span>
+                <kbd>L</kbd>
+              </label>
+              <label class="check">
+                <input id="lines" type="checkbox" checked />
+                <span>Nodal lines</span>
+              </label>
+              <label class="check">
+                <input id="reduced" type="checkbox" />
+                <span>Reduced motion</span>
+              </label>
+            </div>
+          </section>
+
+          <section class="group">
+            <div class="group-head">
+              <h2>Keep it</h2>
+            </div>
+            <div class="row">
+              <button type="button" id="png" class="btn">PNG <kbd>E</kbd></button>
+              <button type="button" id="webm" class="btn">5 s WebM</button>
+            </div>
+            <p class="note" id="exportHint">The plate at its current size, without the interface.</p>
+          </section>
+
+          <details class="explain">
+            <summary>What this shows, and what it does not</summary>
+            <div class="explain-body">
+              <p class="equation">w(x, y) = cos(nπx)·cos(mπy) − cos(mπx)·cos(nπy)</p>
+              <p>
+                Nodal lines are where <code>w = 0</code>. Sand is modelled as a
+                potential: each particle descends <code>|w|</code> and rests on
+                those lines.
+              </p>
+              <p class="caveat">
+                The pattern is the medium's response to the drive, not a portrait
+                of the sound.
+              </p>
+              <p>
+                Frequencies are an <strong>approximation</strong>: the table
+                assumes <code>f ∝ m² + n²</code> (a simply supported plate), not
+                the true free-edge spectrum. Every entry is printed in the
+                console on load so the mapping can be audited.
+              </p>
+              <p>
+                The dominant spectral peak picks its nearest entry; up to two more
+                are blended in, each capped below the dominant one. Peaks are
+                found on the spectrum's envelope, so a voice reports its formants
+                rather than three neighbouring harmonics. Peaks above the table's
+                top entry (2332 Hz) are dropped, not clamped.
+              </p>
+              <p>
+                <strong>Chant</strong> is synthesized: a glottal pulse through
+                five formant filters, three of them moving with the vowel. The
+                <em>register</em> scales the formants as well as the pitch, which
+                is what makes a voice read as low or high; the <em>tone</em>
+                changes gain, breath and vibrato. No recording of a person is
+                used.
+              </p>
+              <p>
+                Nothing is recorded, uploaded or sent anywhere. Microphone audio
+                is analysed in this tab and discarded each frame.
+              </p>
+              <div class="table-wrap">
+                <table class="mode-table">
+                  <caption>
+                    Mode table — <span id="tableCount">0</span> entries, m, n ≤ 12
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">#</th>
+                      <th scope="col">(m, n)</th>
+                      <th scope="col">m² + n²</th>
+                      <th scope="col">Hz</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+        </aside>
+
+        <section class="stage" aria-label="Plate">
+          <div class="plate-slot">
+            <div class="plate-frame" id="plateFrame">
+              <canvas id="plate" aria-label="Chladni plate simulation"></canvas>
             </div>
           </div>
-          <div class="row" id="oscRow">
-            <label for="freq" id="driveLabel">Drive</label>
-            <input id="freq" type="range" min="60" max="2000" step="1" value="440" />
-            <output id="freqOut" for="freq">440 Hz</output>
+          <div class="stage-bar">
+            <span>sand on <b id="stageMode">(1,7)</b> · <b id="stageHz">440.0</b> Hz</span>
+            <span id="perf">—</span>
           </div>
-          <div class="row buttons">
-            <button type="button" id="sweep" class="ghost">Sweep 200 → 1000</button>
-            <button type="button" id="play" class="primary">Pause</button>
-          </div>
-          <p class="hint" id="sourceHint">A pure tone is the clearest test of the mapping.</p>
+          <p class="plate-error" id="stageError" hidden></p>
         </section>
+      </main>
 
-        <section class="block">
-          <h2>Current mode</h2>
-          <p class="mode-value" id="modeValue">(1,7)</p>
-          <p class="mode-meta" id="modeMeta">s = 50 · 440.0 Hz nominal</p>
-          <p class="live">Dominant frequency <span id="dominant">—</span></p>
-          <div class="meter" aria-hidden="true"><span id="meterFill"></span></div>
-        </section>
-
-        <section class="block">
-          <h2>Plate</h2>
-          <div class="row">
-            <label for="seed">Seed</label>
-            <input id="seed" type="number" min="0" max="999999" step="1" value="42" />
-            <button type="button" id="reseed" class="ghost small">Re-scatter</button>
-          </div>
-          <div class="row">
-            <label for="particles">Particles</label>
-            <input id="particles" type="range" min="10000" max="65536" step="1024" value="60000" />
-            <output id="particlesOut" for="particles">60,000</output>
-          </div>
-          <div class="row checks">
-            <label><input id="lock" type="checkbox" /> Lock pattern <kbd>L</kbd></label>
-            <label><input id="lines" type="checkbox" checked /> Nodal lines</label>
-            <label><input id="reduced" type="checkbox" /> Reduced motion</label>
-          </div>
-        </section>
-
-        <section class="block">
-          <h2>Export</h2>
-          <div class="row buttons">
-            <button type="button" id="png" class="ghost">PNG <kbd>E</kbd></button>
-            <button type="button" id="webm" class="ghost">5 s WebM</button>
-          </div>
-          <p class="hint" id="exportHint">The canvas, at its current size, with no overlay.</p>
-        </section>
-
-        <details class="explain">
-          <summary>What this shows — and what it does not</summary>
-          <div class="explain-body">
-            <p class="equation">w(x, y) = cos(nπx)·cos(mπy) − cos(mπx)·cos(nπy)</p>
-            <p>
-              The nodal lines are where <code>w = 0</code>. Sand is modelled as a
-              potential: each particle descends <code>|w|</code> and comes to rest
-              on those lines.
-            </p>
-            <p class="caveat">
-              The pattern is the medium's response to the drive, not a portrait of
-              the sound.
-            </p>
-            <p>
-              Frequencies here are an <strong>approximation</strong>: the table
-              assumes <code>f ∝ m² + n²</code> (a simply supported plate), not the
-              true free-edge spectrum. Every entry is printed in the console on
-              load so the mapping can be audited.
-            </p>
-            <p>
-              The dominant spectral peak picks its nearest table entry; up to two
-              more peaks are blended in, each capped below the dominant one so the
-              figure stays legible. Peaks are found on the spectrum's envelope,
-              not on raw bins, so a voice reports its formants rather than three
-              neighbouring harmonics. Peaks above the table's top entry (2332 Hz)
-              are dropped, not clamped — a voice's third formant sits up there and
-              would otherwise drag every vowel onto (11, 12). When
-              <code>m² + n²</code> collides — (1, 8) and (4, 7) both give 65 — the
-              entry keeps the smaller index pair and the collision is listed here.
-            </p>
-            <p>
-              <strong>Chant</strong> is synthesized, not sampled: a sawtooth at the
-              pitch you choose, through three band-pass filters set to the first
-              three formants of a vowel, with two fixed ones above them for
-              presence and a little band-limited breath. <em>Om</em> moves
-              a → u → m over 4.5 seconds. No recording of a person is used, and
-              the vowel is an approximation from the usual formant charts.
-            </p>
-            <p>
-              Nothing is recorded, uploaded or sent anywhere. Microphone audio is
-              analysed in this tab and discarded each frame.
-            </p>
-            <div class="table-wrap">
-              <table class="mode-table">
-                <caption>
-                  Mode table — <span id="tableCount">0</span> entries, m, n ≤ 12
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">#</th>
-                    <th scope="col">(m, n)</th>
-                    <th scope="col">m² + n²</th>
-                    <th scope="col">Hz</th>
-                  </tr>
-                </thead>
-                <tbody id="tableBody"></tbody>
-              </table>
-            </div>
-          </div>
-        </details>
-      </aside>
-
-      <div class="stage">
-        <div class="plate-slot">
-          <canvas id="plate" aria-label="Chladni plate simulation"></canvas>
-        </div>
-        <div class="stage-bar">
-          <span>sand on <span id="stageMode">(1,7)</span> · <span id="stageHz">440.0</span> Hz</span>
-          <span id="perf">—</span>
-        </div>
-        <p class="stage-error" id="stageError" hidden></p>
-      </div>
-    </main>
-
-    <footer class="foot">
-      <span>space play/pause · L lock · E export PNG</span>
-      <span>No accounts. No uploads. No health claims.</span>
-    </footer>
+      <footer class="foot">
+        <span>space play / pause · L lock · E export PNG</span>
+        <span>No accounts. No uploads. No health claims.</span>
+      </footer>
+    </div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

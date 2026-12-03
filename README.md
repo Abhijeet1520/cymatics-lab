@@ -39,7 +39,7 @@ Node 22+, Chromium/Firefox/Safari with WebGL2 and `EXT_color_buffer_float`.
 
 ### Chant
 
-Four presets — **Om**, **Ah**, **Oh**, **Mm** — synthesized, not sampled: a
+Four vowels — **Om**, **Ah**, **Oh**, **Mm** — synthesized, not sampled: a
 glottal-ish pulse at the chosen pitch (harmonics falling as `1/n^1.35`, phase
 alternating) through **five** band-pass formants. The first three move with the
 vowel; the fourth and fifth (3300, 3750 Hz) stay put for presence. Each has its
@@ -47,7 +47,31 @@ own gain, so F1 and F2 lead and F3 cannot dominate the mapping. A band-limited
 breath sits under the voice, a slow vibrato rides `detune`, and the breath
 envelope has its own gain stage — no `AudioParam` carries both automation and a
 connected signal. *Om* moves a → u → m over 4.5 s; the pitch slider sets the
-fundamental (110 Hz for Om, 98 for Mm).
+fundamental.
+
+**Voice.** Two more controls change *who* is singing, not what:
+
+| Register | Pitch | Formants | Reads as |
+| --- | --- | --- | --- |
+| Low | 88 Hz | ×0.88 | a longer tract |
+| Mid | 116 Hz | ×1.00 | neutral |
+| High | 150 Hz | ×1.12 | a shorter tract |
+
+| Tone | Gain | Breath | Vibrato | Shelf |
+| --- | --- | --- | --- | --- |
+| Warm | 0.30 | 0.03 | 8 ¢ @ 4.6 Hz | flat |
+| Soft | 0.20 | 0.065 | 5 ¢ @ 3.8 Hz | −4 dB |
+| Airy | 0.16 | 0.10 | 3 ¢ @ 3.4 Hz | +1 dB |
+| Bright | 0.28 | 0.03 | 9 ¢ @ 5.2 Hz | +4 dB |
+
+The register scales the formants as well as the pitch — that is what makes a
+voice read as low or high, not pitch alone. `Soft` and `Airy` are the calm end:
+quieter, more breath, slower vibrato. Twelve voices, all computed.
+
+A recorded voice — or a TTS call — is deliberately not used: `speechSynthesis`
+cannot be routed into an `AnalyserNode`, most voices need a network, and the
+output would not be reproducible or offline. A sample would need a licence and
+a person. The formant model is the honest version of the same input.
 
 Because a voice is mostly its formants, the strongest spectral peak is a partial
 around 600–900 Hz rather than the fundamental. The plate follows that partial,
@@ -211,7 +235,7 @@ is the fastest way to audit the mapping by hand.
 | 440 Hz → a documented, stable mode, shown in the UI | `smoke.spec.ts`, `modes.test.ts` | `(1,7)`, s = 50, detune 0.0 Hz |
 | 200 → 1000 Hz advances monotonically | dense unit sweep (0.25 Hz steps) + 9-point UI sweep | monotone, 61 entries |
 | Seed reproduces the same frame | two page loads, 120 steps, hash compare | identical |
-| 60 fps at 60k particles | in-app EMA, then 601 frames over 10 s | 60.1 fps, p50 16.7 ms |
+| 60 fps at 60k particles | in-app EMA, then 601 frames over 10 s | 60.1 fps, p50 16.7 ms (idle machine; 38–42 fps at load average 29) |
 | No dropped frames over 10 s | 10 s rAF sample at 60,176 particles | p95 16.8 ms, worst 18.0 ms, none > 25 ms |
 | Works offline after load | request listener for 2 s after load | no external requests |
 | PNG and 5 s WebM exports | download events, file sizes | ~200 kB PNG, ~1 MB WebM |
@@ -221,7 +245,7 @@ is the fastest way to audit the mapping by hand.
 | A live mic stream drives the plate | synthetic 440 Hz `MediaStream` (headless has no device) | `(1,7)` |
 | Explain panel states the approximation | unit + copy test | present |
 
-`npm run test` → 31 tests. `npm run test:e2e` → 14 tests, ~30 s.
+`npm run test` → 38 tests. `npm run test:e2e` → 15 tests, ~40 s.
 
 ## Limits, stated plainly
 
@@ -241,6 +265,7 @@ is the fastest way to audit the mapping by hand.
 src/math/modes.ts       the mode function, gradient, table, blending, PRNG
 src/math/modes.test.ts  the mathematics, 17 tests
 src/audio/engine.ts     analyser, peak picking, smoothing, onsets, mic/file/osc/chant
+src/audio/voices.ts     registers and tones: pitch, formant scale, breath, vibrato
 src/audio/vowels.ts     chant presets: formant keyframes and interpolation
 src/audio/spectrum.ts   envelope peaks: formants, not harmonics
 src/render/lab.ts       WebGL2 ping-pong particles + analytic nodal pass
@@ -248,6 +273,24 @@ src/ui/blend.ts         eased mode blending and lock
 src/main.ts             wiring, readouts, exports, keyboard, debug API
 tests/smoke.spec.ts     the app under Playwright
 ```
+
+## Design
+
+A precision instrument in a dark room: one plate, one measurement accent, no
+decoration. Tokens and the full visual system are in [`DESIGN.md`](DESIGN.md);
+product truth is in [`PRODUCT.md`](PRODUCT.md).
+
+- `--void` #07080a page, `--panel` #0c0e11 rail, one accent `--steel` #9fb6c2
+  for what is live, sand #efe9dc for the plate and the primary action.
+- Sans for the interface, mono for every number. Monospace is for measurements,
+  not as a costume.
+- The plate is the only large bright object; elevation is a border at rest and a
+  single directional shadow on the plate.
+- One authored motion: the interface rises once on load, and the readout
+  cross-fades when the mode changes. Everything else is 120–180 ms ease-out.
+  Reduced motion removes all of it.
+- Browser surfaces are themed: selection, caret, scrollbars, focus rings and
+  tabular numerals.
 
 ## Provenance
 

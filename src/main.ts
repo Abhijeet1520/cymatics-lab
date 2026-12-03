@@ -1,6 +1,7 @@
 import "./styles.css";
 import { AudioEngine, type SourceKind } from "./audio/engine";
 import { chantById, type ChantId } from "./audio/vowels";
+import { registerById, toneById, type RegisterId, type ToneId } from "./audio/voices";
 import { Lab } from "./render/lab";
 import {
   MAX_INDEX,
@@ -71,10 +72,16 @@ class App {
   private readonly fileInput = el<HTMLInputElement>("fileInput");
   private readonly chantRow = el<HTMLDivElement>("chantRow");
   private readonly driveLabel = el<HTMLLabelElement>("driveLabel");
+  private readonly sourceTag = el<HTMLSpanElement>("sourceTag");
+  private readonly modeChip = el<HTMLSpanElement>("modeChip");
+  private readonly plateFrame = el<HTMLDivElement>("plateFrame");
   private readonly hint = el<HTMLParagraphElement>("sourceHint");
   private readonly exportHint = el<HTMLParagraphElement>("exportHint");
   private readonly tableBody = el<HTMLTableSectionElement>("tableBody");
   private readonly tableRows = new Map<number, HTMLTableRowElement>();
+
+  private registerId: RegisterId = "mid";
+  private toneId: ToneId = "warm";
 
   private readonly params = new URLSearchParams(location.search);
 
@@ -123,18 +130,19 @@ class App {
     const slot = document.querySelector(".plate-slot");
     if (slot !== null) new ResizeObserver(() => this.fitCanvas()).observe(slot);
 
+    this.audio.setVoice(this.registerId, this.toneId);
     this.installDebugApi();
     requestAnimationFrame((t) => this.tick(t));
+    requestAnimationFrame(() => document.getElementById("app")?.classList.add("ready"));
   }
 
   /** The plate is square; letterbox it inside the stage instead of stretching it. */
   private fitCanvas(): void {
-    const canvas = el<HTMLCanvasElement>("plate");
-    const stage = canvas.parentElement;
-    if (stage === null) return;
-    const size = Math.max(240, Math.floor(Math.min(stage.clientWidth, stage.clientHeight) - 24));
-    canvas.style.width = `${size}px`;
-    canvas.style.height = `${size}px`;
+    const slot = document.querySelector(".plate-slot");
+    if (slot === null) return;
+    const size = Math.max(240, Math.floor(Math.min(slot.clientWidth, slot.clientHeight)));
+    this.plateFrame.style.width = `${size}px`;
+    this.plateFrame.style.height = `${size}px`;
   }
 
   private buildTable(): void {
@@ -173,6 +181,13 @@ class App {
       button.addEventListener("click", () => {
         void this.chooseChant(button.dataset.chant as ChantId);
       });
+    }
+
+    for (const button of document.querySelectorAll<HTMLButtonElement>("[data-register]")) {
+      button.addEventListener("click", () => this.chooseRegister(button.dataset.register as RegisterId));
+    }
+    for (const button of document.querySelectorAll<HTMLButtonElement>("[data-tone]")) {
+      button.addEventListener("click", () => this.chooseTone(button.dataset.tone as ToneId));
     }
 
     el<HTMLButtonElement>("sweep").addEventListener("click", () => this.startSweep());
@@ -252,9 +267,10 @@ class App {
     const buttons = document.querySelectorAll<HTMLButtonElement>("[data-source]");
     for (const button of buttons) {
       const active = button.dataset.source === this.audio.kind;
-      button.classList.toggle("active", active);
+      button.classList.toggle("on", active);
       button.setAttribute("aria-pressed", String(active));
     }
+    this.sourceTag.textContent = kind === "osc" ? "Tone" : kind === "chant" ? "Chant" : kind === "file" ? "File" : "Mic";
     this.hint.textContent =
       kind === "mic"
         ? "Live. Analysed in this tab only — nothing is recorded or uploaded."
@@ -282,7 +298,7 @@ class App {
     this.setFrequency(preset.hz);
     for (const button of document.querySelectorAll<HTMLButtonElement>("[data-chant]")) {
       const active = button.dataset.chant === id;
-      button.classList.toggle("active", active);
+      button.classList.toggle("on", active);
       button.setAttribute("aria-pressed", String(active));
     }
     this.hint.textContent = `Synthesized ${preset.label} — a pulse through five formants, not a recording.`;
@@ -294,6 +310,29 @@ class App {
     this.audio.setOscillatorHz(hz);
     this.freq.value = String(hz);
     this.freqOut.value = `${hz} Hz`;
+  }
+
+  private chooseRegister(id: RegisterId): void {
+    this.registerId = id;
+    this.audio.setVoice(id, this.toneId);
+    this.setFrequency(registerById(id).hz);
+    this.markChoice("[data-register]", "register", id);
+    this.hint.textContent = `${registerById(id).label} register — the formants are scaled with the pitch, as a shorter or longer tract would.`;
+  }
+
+  private chooseTone(id: ToneId): void {
+    this.toneId = id;
+    this.audio.setVoice(this.registerId, id);
+    this.markChoice("[data-tone]", "tone", id);
+    this.hint.textContent = `${toneById(id).label} tone — gain ${toneById(id).gain.toFixed(2)}, breath ${toneById(id).breath.toFixed(2)}.`;
+  }
+
+  private markChoice(selector: string, key: string, value: string): void {
+    for (const button of document.querySelectorAll<HTMLButtonElement>(selector)) {
+      const active = button.dataset[key] === value;
+      button.classList.toggle("on", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
   }
 
   private async loadFile(file: File): Promise<void> {
@@ -395,6 +434,7 @@ class App {
     if (mode !== null) {
       const label = `(${mode.m},${mode.n})`;
       this.modeValue.textContent = `(${mode.m}, ${mode.n})`;
+      this.modeChip.textContent = `s = ${mode.s}`;
       this.stageMode.textContent = label;
       this.stageHz.textContent = mode.hz.toFixed(1);
       const detune = dominantHz > 0 ? dominantHz - mode.hz : 0;
@@ -495,6 +535,8 @@ class App {
       state: () => ({
         source: this.audio.kind,
         chant: this.audio.chant,
+        register: this.audio.register,
+        tone: this.audio.tone,
         chantHz: this.audio.chantHz,
         formantHz: this.audio.formantHz,
         mode: this.shown?.dominant ?? null,
@@ -551,6 +593,8 @@ class App {
         this.setFrequency(hz);
       },
       setChant: (id: ChantId) => this.chooseChant(id),
+      setRegister: (id: RegisterId) => this.chooseRegister(id),
+      setTone: (id: ToneId) => this.chooseTone(id),
       setSource: (kind: SourceKind) => this.setSource(kind),
       setParticles: (count: number) => this.setParticleCount(count, true),
       setLocked: (locked: boolean) => this.setLocked(locked),

@@ -29,6 +29,13 @@ filters placed where a human mouth puts the first three resonances of a vowel:
 roughly 730, 1090 and 2440 Hz for the open *a*. Over four and a half seconds the
 filters slide to the positions for *u*, then close toward *m*, then start again.
 
+Two more controls change who is singing. **Register** sets the pitch and scales
+the formants together — a shorter vocal tract raises all of them, which is why a
+higher voice does not simply sound like the same voice sped up. **Tone** changes
+how much air sits under the note, how fast it wavers, and how bright it is:
+*Warm* and *Bright* are forward, *Soft* and *Airy* are the calm end — quieter,
+breathier, slower.
+
 That is why *Om* and a 110 Hz sine look different on the plate. The sine has one
 frequency; the vowel has a shape. The plate answers the strongest *formant* —
 the hump the harmonics sit under — rather than the note you think you are
